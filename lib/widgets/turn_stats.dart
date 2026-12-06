@@ -5,8 +5,9 @@ import 'player_panel.dart';
 import 'turn_clock.dart';
 
 /// Each player's turns this game: how many, their total time and their
-/// average, one row per player marked with their colour. The menu pauses the
-/// clock, so the figures hold still while they're read.
+/// average (also drawn as a bar), one row per player marked with their
+/// colour. The menu pauses the clock, so the figures hold still while
+/// they're read.
 class TurnStats extends StatelessWidget {
   const TurnStats({super.key, required this.game});
 
@@ -33,9 +34,21 @@ class TurnStats extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Text(text, style: style, textAlign: TextAlign.right),
         );
+        Duration average(int p) => game.turnCount(p) == 0
+            ? Duration.zero
+            : game.turnTotal(p) ~/ game.turnCount(p);
+        final longestAverage = players
+            .map(average)
+            .reduce((a, b) => a > b ? a : b);
         return Table(
           key: const ValueKey('turn-stats'),
-          columnWidths: const {0: FixedColumnWidth(32)},
+          columnWidths: const {
+            0: FixedColumnWidth(32),
+            1: FixedColumnWidth(56),
+            2: FixedColumnWidth(72),
+            3: FixedColumnWidth(80),
+            4: FlexColumnWidth(),
+          },
           defaultVerticalAlignment: TableCellVerticalAlignment.middle,
           children: [
             TableRow(
@@ -44,6 +57,7 @@ class TurnStats extends StatelessWidget {
                 right('Turns', header),
                 right('Total', header),
                 right('Average', header),
+                const SizedBox(),
               ],
             ),
             for (final p in players)
@@ -64,12 +78,27 @@ class TurnStats extends StatelessWidget {
                   right('${game.turnCount(p)}', cell),
                   right(TurnClock.format(game.turnTotal(p)), cell),
                   right(
-                    game.turnCount(p) == 0
-                        ? '–'
-                        : TurnClock.format(
-                            game.turnTotal(p) ~/ game.turnCount(p),
-                          ),
+                    game.turnCount(p) == 0 ? '–' : TurnClock.format(average(p)),
                     cell,
+                  ),
+                  // Each average as a bar, against the longest, so the
+                  // slowest player stands out at a glance.
+                  Padding(
+                    padding: const EdgeInsets.only(left: 16),
+                    child: FractionallySizedBox(
+                      alignment: Alignment.centerLeft,
+                      widthFactor: longestAverage == Duration.zero
+                          ? 0
+                          : average(p).inMilliseconds /
+                                longestAverage.inMilliseconds,
+                      child: Container(
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: playerColors[p],
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                      ),
+                    ),
                   ),
                 ],
               ),

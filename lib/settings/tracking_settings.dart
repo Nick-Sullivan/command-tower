@@ -4,10 +4,10 @@ import '../game/dice.dart';
 import '../game/game.dart';
 import '../widgets/counter_icon.dart';
 import '../widgets/crossed_swords.dart';
-import '../widgets/turn_stats.dart';
+import '../widgets/turn_times_page.dart';
 import 'app_settings.dart';
 
-/// The turn timer first, with each player's turn times; then a chip per
+/// The turn timer first, with the way to everyone's turn times; then a chip per
 /// other thing on the table, alphabetically. Selected ones appear on every
 /// panel (or, for dice, as a button by the ⚙). Changes apply straight away
 /// and never reset the game.
@@ -74,8 +74,9 @@ class TrackingSettings extends StatelessWidget {
   }
 }
 
-/// The Turn timer chip. Once it's on, it opens out into a box holding the
-/// chip and, right under it, each player's turn times.
+/// The Turn timer chip. Once it's on, it opens out in place into a box
+/// holding the chip and, next to it (under it, on a phone), the button to
+/// everyone's turn times, usable once a turn has started.
 class _TurnTimer extends StatelessWidget {
   const _TurnTimer({required this.settings, required this.game});
 
@@ -93,17 +94,33 @@ class _TurnTimer extends StatelessWidget {
     );
     if (!settings.turnTimer) return chip;
     return Container(
-      width: double.infinity,
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           chip,
-          TurnStats(game: game),
+          ListenableBuilder(
+            listenable: game,
+            builder: (context, _) => ActionChip(
+              key: const ValueKey('turn-times'),
+              avatar: const Icon(Icons.bar_chart, size: 18),
+              label: const Text('Turn times'),
+              onPressed: game.turnRounds.isEmpty
+                  ? null
+                  : () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => TurnTimesPage(game: game),
+                      ),
+                    ),
+            ),
+          ),
         ],
       ),
     );

@@ -267,6 +267,73 @@ void main() {
       expect(copy.turnPlayer, 1);
       expect(copy.turnStarted, game.turnStarted!.copyWith(microsecond: 0));
     });
+
+    test('groups each turn\'s time into rounds', () {
+      var now = DateTime(2026, 1, 1, 20);
+      withClock(Clock(() => now), () {
+        final game = Game(playerCount: 3, layoutIndex: 0);
+        expect(game.turnRounds, isEmpty);
+        game
+          ..startTurns()
+          ..beginTurn(1);
+        for (final seconds in [10, 20, 30, 40]) {
+          now = now.add(Duration(seconds: seconds));
+          game.endTurn();
+        }
+        now = now.add(const Duration(seconds: 5));
+        // Player 1 went first, so their turns start each round; the one in
+        // progress counts too.
+        expect(game.turnRounds, [
+          [
+            (1, const Duration(seconds: 10)),
+            (2, const Duration(seconds: 20)),
+            (0, const Duration(seconds: 30)),
+          ],
+          [(1, const Duration(seconds: 40)), (2, const Duration(seconds: 5))],
+        ]);
+
+        final copy = Game.fromJson(game.toJson())!;
+        expect(copy.turnRounds.first, game.turnRounds.first);
+
+        game.newGame(playerCount: 3, layoutIndex: 0, startingLife: 40);
+        expect(game.turnRounds, isEmpty);
+      });
+    });
+
+    test('rounds still split once the first player is out', () {
+      final game = Game(playerCount: 3, layoutIndex: 0)
+        ..startTurns()
+        ..beginTurn(0)
+        ..endTurn()
+        ..endTurn()
+        ..changeLife(0, -40)
+        ..endTurn()
+        ..endTurn();
+      // 0, 1, 2 | 1, 2 (in progress)
+      expect(
+        [
+          for (final round in game.turnRounds) [for (final (p, _) in round) p],
+        ],
+        [
+          [0, 1, 2],
+          [1, 2],
+        ],
+      );
+    });
+
+    test('older saves without each turn\'s time have no rounds', () {
+      final json =
+          (Game()
+                ..startTurns()
+                ..beginTurn(0)
+                ..endTurn())
+              .toJson()
+            ..remove('turnHistoryPlayers')
+            ..remove('turnHistoryMs');
+      final copy = Game.fromJson(json)!;
+      expect([for (final round in copy.turnRounds) round.length], [1]);
+      expect(copy.turnRounds.single.single.$1, 1);
+    });
   });
 
   test('a new game resets life and moves to the next generation', () {

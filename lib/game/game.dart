@@ -147,6 +147,30 @@ class Game extends ChangeNotifier {
   late List<int> _turnCounts;
   late List<Duration> _turnTotals;
 
+  /// Every finished turn in the order played: whose it was and how long.
+  late List<(int, Duration)> _turnHistory;
+
+  /// Each turn's time grouped into rounds, including one in progress. A
+  /// round starts again with whoever took the first turn, or the next player
+  /// on from them if they're out.
+  List<List<(int, Duration)>> get turnRounds {
+    final turns = [
+      ..._turnHistory,
+      if (_turnRunning) (_turnPlayer!, turnElapsed),
+    ];
+    if (turns.isEmpty) return const [];
+    final first = turns.first.$1;
+    final rounds = <List<(int, Duration)>>[];
+    var previous = _playerCount;
+    for (final turn in turns) {
+      final offset = (turn.$1 - first) % _playerCount;
+      if (offset <= previous) rounds.add([]);
+      rounds.last.add(turn);
+      previous = offset;
+    }
+    return rounds;
+  }
+
   /// Whether turns have started (see [startTurns]), even if the first is
   /// still waiting.
   bool get turnsStarted => _turnsStarted;
@@ -201,6 +225,7 @@ class Game extends ChangeNotifier {
     if (_turnRunning) {
       _turnCounts[current]++;
       _turnTotals[current] += turnElapsed;
+      _turnHistory.add((current, turnElapsed));
     }
     var next = current;
     for (var i = 1; i <= _playerCount; i++) {
@@ -242,6 +267,8 @@ class Game extends ChangeNotifier {
     if (_turnPaused != null) 'turnPaused': _turnPaused!.millisecondsSinceEpoch,
     'turnCounts': _turnCounts,
     'turnTotalsMs': [for (final t in _turnTotals) t.inMilliseconds],
+    'turnHistoryPlayers': [for (final (p, _) in _turnHistory) p],
+    'turnHistoryMs': [for (final (_, t) in _turnHistory) t.inMilliseconds],
   };
 
   /// Restores a saved game, or returns null if [json] isn't one this version
@@ -318,6 +345,22 @@ class Game extends ChangeNotifier {
           Duration(milliseconds: ms),
       ];
     }
+
+    // Each turn's time, for the graph; older saves have none.
+    final historyPlayers = json['turnHistoryPlayers'];
+    final historyMs = json['turnHistoryMs'];
+    if (historyPlayers is List &&
+        _isIntList(historyPlayers, historyPlayers.length) &&
+        _isIntList(historyMs, historyPlayers.length) &&
+        historyPlayers.every((p) => p >= 0 && p < playerCount)) {
+      game._turnHistory = [
+        for (var i = 0; i < historyPlayers.length; i++)
+          (
+            historyPlayers[i] as int,
+            Duration(milliseconds: (historyMs as List)[i] as int),
+          ),
+      ];
+    }
     return game;
   }
 
@@ -344,6 +387,7 @@ class Game extends ChangeNotifier {
     _turnPaused = null;
     _turnCounts = List.filled(playerCount, 0);
     _turnTotals = List.filled(playerCount, Duration.zero);
+    _turnHistory = [];
     _generation++;
   }
 }

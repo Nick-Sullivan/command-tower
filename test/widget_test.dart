@@ -1303,20 +1303,46 @@ void main() {
           lessThan(tester.getRect(find.widgetWithText(FilterChip, other)).top),
         );
       }
-      expect(find.byKey(const ValueKey('turn-stats')), findsNothing);
+      const button = ValueKey('turn-times');
+      expect(find.byKey(button), findsNothing);
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
 
+      // Once it's on, the Turn times button sits right under the chip, in
+      // line with it and before anything else, unusable until a turn has
+      // started.
       settings.setTurnTimer(true);
       await tester.pump();
       await tester.pump();
+      await openStats();
+      final chip = tester.getRect(
+        find.widgetWithText(FilterChip, 'Turn timer'),
+      );
+      final buttonRect = tester.getRect(find.byKey(button));
+      expect(buttonRect.left, chip.left);
+      expect(buttonRect.top, greaterThan(chip.bottom));
+      expect(
+        buttonRect.bottom,
+        lessThan(
+          tester
+              .getRect(find.widgetWithText(FilterChip, 'Commander damage'))
+              .top,
+        ),
+      );
+      expect(tester.widget<ActionChip>(find.byKey(button)).onPressed, isNull);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+
       await pushToStart(tester, 0);
       await tester.pump(const Duration(seconds: 30));
       await tester.tap(inSeat(0, const ValueKey('end-turn')));
       await tester.pump();
 
       await openStats();
-      String row(int p) => [
+      await tester.tap(find.byKey(button));
+      await tester.pumpAndSettle();
+      expect(find.text('Turn times'), findsWidgets);
+      final stats = [
         for (final t in tester.widgetList<Text>(
           find.descendant(
             of: find.byKey(const ValueKey('turn-stats')),
@@ -1326,10 +1352,62 @@ void main() {
           t.data,
       ].join(' ');
       // Row by row: header, then each player's turns, total and average.
-      final cells = row(0);
-      expect(cells, startsWith('Turns Total Average 1 0:30 0:30 1 0:00 0:00'));
+      expect(stats, startsWith('Turns Total Average 1 0:30 0:30 1 0:00 0:00'));
+
+      // The grid: player 0's finished turn and player 1's, in progress, in
+      // round 1; nothing yet for the others.
+      String? cell(int round, int player) {
+        final f = find.byKey(ValueKey(('turn-cell', round, player)));
+        if (f.evaluate().isEmpty) return null;
+        return tester
+            .widget<Text>(find.descendant(of: f, matching: find.byType(Text)))
+            .data;
+      }
+
+      expect(cell(0, 0), '0:30');
+      expect(cell(0, 1), '0:00');
+      expect(cell(0, 2), isNull);
+
+      // Back to the menu, still on Tracking.
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byKey(button), findsOneWidget);
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
+    });
+
+    testWidgets('a long game\'s turn times open on the latest round', (
+      tester,
+    ) async {
+      final settings = await _pumpApp(tester);
+      settings.setTurnTimer(true);
+      await tester.pump();
+      await tester.pump();
+      await pushToStart(tester, 0);
+      for (var i = 0; i < 12 * 4; i++) {
+        await tester.pump(Duration(seconds: 20 + i * 7 % 90));
+        _game.endTurn();
+      }
+      await tester.pump();
+
+      await tester.tap(find.byIcon(Icons.settings));
+      await tester.pumpAndSettle();
+      await _tapTab(tester, 'Tracking');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('turn-times')));
+      await tester.pumpAndSettle();
+
+      final screen = tester.getRect(find.byType(Scaffold).last);
+      bool onScreen(int round) {
+        final rect = tester.getRect(
+          find.byKey(ValueKey(('turn-cell', round, 0))),
+        );
+        return rect.left >= screen.left && rect.right <= screen.right;
+      }
+
+      // 13 rounds: the 13th has just begun.
+      expect(onScreen(12), isTrue);
+      expect(onScreen(0), isFalse);
     });
 
     group('with a random starting player', () {

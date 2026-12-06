@@ -120,6 +120,22 @@ void main() {
         zoom: _squareZoom,
         opaque: true,
       );
+
+      // Play Store feature graphic.
+      const feature = Size(1024, 500);
+      final recorder = PictureRecorder();
+      paintFeatureGraphic(Canvas(recorder), feature);
+      final image = await recorder.endRecording().toImage(
+        feature.width.toInt(),
+        feature.height.toInt(),
+      );
+      final png = (await image.toByteData(
+        format: ImageByteFormat.png,
+      ))!.buffer.asUint8List();
+      // Play wants a feature graphic without an alpha channel.
+      File('store/feature_graphic.png').writeAsBytesSync(
+        img.encodePng(img.decodePng(png)!.convert(numChannels: 3)),
+      );
     });
   });
 }

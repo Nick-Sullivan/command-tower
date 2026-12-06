@@ -30,14 +30,24 @@ const _towerTop = Offset(.5, .16);
 
 /// Dark sky with the five colours fanning out from the top of the tower.
 void paintBackground(Canvas canvas, double s) {
+  _paintSky(canvas, Rect.fromLTWH(0, 0, s, s), Offset(s / 2, s * .4), s * .75);
+  _paintBeams(canvas, s);
+}
+
+void _paintSky(Canvas canvas, Rect area, Offset centre, double radius) {
   canvas.drawRect(
-    Rect.fromLTWH(0, 0, s, s),
+    area,
     Paint()
-      ..shader = Gradient.radial(Offset(s / 2, s * .4), s * .75, [
+      ..shader = Gradient.radial(centre, radius, [
         const Color(0xFF2A3042),
         const Color(0xFF12141B),
       ]),
   );
+}
+
+/// The five colours fanning out from the top of the tower; [reach] scales
+/// how far they travel.
+void _paintBeams(Canvas canvas, double s, {double reach = 1}) {
   final box = _towerBox(s);
   final tip = Offset(
     box.left + box.width * _towerTop.dx,
@@ -51,14 +61,14 @@ void paintBackground(Canvas canvas, double s) {
       Path()
         ..moveTo(tip.dx, tip.dy)
         ..arcTo(
-          Rect.fromCircle(center: tip, radius: s * .3),
+          Rect.fromCircle(center: tip, radius: s * .3 * reach),
           start + i * sweep + sweep * .08,
           sweep * .84,
           false,
         )
         ..close(),
       Paint()
-        ..shader = Gradient.radial(tip, s * .26, [
+        ..shader = Gradient.radial(tip, s * .26 * reach, [
           fiveColours[i].withValues(alpha: .95),
           fiveColours[i].withValues(alpha: 0),
         ]),
@@ -129,4 +139,21 @@ void paintForeground(Canvas canvas, double s, {bool shadow = true}) {
 void paintIcon(Canvas canvas, double s) {
   paintBackground(canvas, s);
   paintForeground(canvas, s);
+}
+
+/// The Play Store feature graphic: the icon's scene on a wide sky, with the
+/// beams reaching further to fill the width.
+void paintFeatureGraphic(Canvas canvas, Size size) {
+  // The square the icon scene is drawn in, centred, tower base near the
+  // bottom edge.
+  final s = size.height * 1.35;
+  final origin = Offset((size.width - s) / 2, size.height - s * .87);
+  final tip = origin + Offset(s / 2, s * .4);
+  _paintSky(canvas, Offset.zero & size, tip, size.width * .6);
+  canvas
+    ..save()
+    ..translate(origin.dx, origin.dy);
+  _paintBeams(canvas, s, reach: 1.7);
+  paintForeground(canvas, s);
+  canvas.restore();
 }
