@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 import '../game/game.dart';
 import '../sound/sounds.dart';
 import 'counter_icon.dart';
-import 'turn_clock.dart';
 import 'crossed_swords.dart';
 import 'plus_minus_area.dart';
 import 'skull.dart';
+import 'turn_button.dart';
 
 const playerColors = [
   Color(0xFFC0392B), // red
@@ -67,8 +67,6 @@ class PlayerPanel extends StatefulWidget {
     required this.onLifeChange,
     required this.onDamageChange,
     this.onCounterChange,
-    this.turnElapsed,
-    this.onEndTurn,
     this.turnWaiting = false,
     this.onStartTurn,
   });
@@ -95,16 +93,9 @@ class PlayerPanel extends StatefulWidget {
   final List<CounterValue> counters;
   final void Function(Counter counter, int delta)? onCounterChange;
 
-  /// When it's this player's turn and the turn timer is on: how long the
-  /// turn has run. The panel is outlined and shows the time, which is also
-  /// the button that ends the turn.
-  final ValueGetter<Duration>? turnElapsed;
-  final VoidCallback? onEndTurn;
-
-  /// Whether the first turn is waiting to be started, and this player may
-  /// start it: the pill says "Push to start". Outlined only if it's already
-  /// known to be their turn ([turnElapsed] set); otherwise whoever pushes
-  /// first goes first.
+  /// Whether the first turn is waiting for whoever pushes first, who goes
+  /// first: the bar says "Push to start". Once it's someone's turn, the turn
+  /// button sits between the panels instead (see GameScreen).
   final bool turnWaiting;
   final VoidCallback? onStartTurn;
 
@@ -254,17 +245,6 @@ class _PlayerPanelState extends State<PlayerPanel> {
               child: const ColoredBox(color: _fog),
             ),
           ),
-          // Whose turn it is.
-          if (widget.turnElapsed != null)
-            IgnorePointer(
-              child: DecoratedBox(
-                key: const ValueKey('turn-border'),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.white, width: 4),
-                ),
-              ),
-            ),
         ],
       ),
     );
@@ -443,13 +423,11 @@ class _PlayerPanelState extends State<PlayerPanel> {
     );
   }
 
-  /// The row of buttons along the bottom: swords, then each counter, then end
-  /// turn on the player whose turn it is. They stay centred in every view, so
-  /// the button that opened a view is under your finger to close it. Away
-  /// from the life view, the life total sits to their right; the turn's time
-  /// sits to their left.
+  /// The row of buttons along the bottom: swords, then each counter, then
+  /// "Push to start" while anyone may take the first turn. They stay centred
+  /// in every view, so the button that opened a view is under your finger to
+  /// close it. Away from the life view, the life total sits to their right.
   Widget _bar(double barHeight, {required bool showLife}) {
-    final turnElapsed = widget.turnElapsed;
     return LayoutBuilder(
       builder: (context, constraints) => Row(
         children: [
@@ -467,8 +445,7 @@ class _PlayerPanelState extends State<PlayerPanel> {
                   if (widget.commanderDamage) _swordsButton(barHeight),
                   for (final cv in widget.counters)
                     _counterButton(cv, barHeight),
-                  if (turnElapsed != null || widget.turnWaiting)
-                    _turnPill(turnElapsed, barHeight),
+                  if (widget.turnWaiting) _startTurnButton(barHeight),
                 ],
               ),
             ),
@@ -509,50 +486,22 @@ class _PlayerPanelState extends State<PlayerPanel> {
     );
   }
 
-  /// The turn: how long it's been going, and ending it, in one solid pill
-  /// so the time and the button that resets it are together. The whole pill
-  /// ends the turn. Before the first turn begins, it says "Push to start" and
-  /// starts the clock instead.
-  Widget _turnPill(ValueGetter<Duration>? elapsed, double barHeight) {
-    final height = (barHeight * 0.75).clamp(36.0, 48.0);
-    final foreground = widget.color;
-    final waiting = widget.turnWaiting;
-    final style = TextStyle(
-      color: foreground,
-      fontSize: height * 0.5,
-      fontWeight: FontWeight.w700,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
+  /// "Push to start": whoever pushes it first takes the first turn.
+  Widget _startTurnButton(double barHeight) {
     return GestureDetector(
-      key: ValueKey(waiting ? 'start-turn' : 'end-turn'),
+      key: const ValueKey('start-turn'),
       behavior: HitTestBehavior.opaque,
       onTap: () {
         SoundScope.vibrate(context);
-        (waiting ? widget.onStartTurn : widget.onEndTurn)?.call();
+        widget.onStartTurn?.call();
       },
       child: Container(
         height: barHeight,
         padding: const EdgeInsets.symmetric(horizontal: 4),
         alignment: Alignment.center,
-        child: Container(
-          height: height,
-          padding: EdgeInsets.only(left: height * 0.3, right: height * 0.15),
-          decoration: const ShapeDecoration(
-            shape: StadiumBorder(),
-            color: Colors.white,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.timer, size: height * 0.5, color: foreground),
-              SizedBox(width: height * 0.15),
-              if (waiting || elapsed == null)
-                Text('Push to start', style: style)
-              else
-                TurnClock(elapsed: elapsed, style: style),
-              SizedBox(width: height * 0.15),
-            ],
-          ),
+        child: TurnPill(
+          height: (barHeight * 0.75).clamp(36.0, 48.0),
+          color: widget.color,
         ),
       ),
     );

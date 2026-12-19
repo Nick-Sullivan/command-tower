@@ -43,6 +43,51 @@ void main() {
     });
   });
 
+  group('the seam between two seats', () {
+    final square = tableLayouts[4]![0];
+
+    test('is the middle of the edge they share', () {
+      // Top end over the right side.
+      final s = seamBetween(square, 0, 1);
+      expect(s.point.dx, closeTo(.75, 1e-9));
+      expect(s.point.dy, closeTo(.3, 1e-9));
+      expect(s.axis, Axis.horizontal);
+      // Left side to top end: the other way round.
+      final t = seamBetween(square, 3, 0);
+      expect(t.point.dx, closeTo(.25, 1e-9));
+      expect(t.point.dy, closeTo(.3, 1e-9));
+    });
+
+    test('runs down the middle between side-by-side seats', () {
+      // Bottom right to bottom left, three per side.
+      final s = seamBetween(tableLayouts[6]![0], 2, 3);
+      expect(s.point.dx, closeTo(.5, 1e-9));
+      expect(s.point.dy, closeTo(5 / 6, 1e-9));
+      expect(s.axis, Axis.vertical);
+    });
+
+    test('of two ends is the middle of the screen', () {
+      final s = seamBetween(tableLayouts[2]![0], 0, 1);
+      expect(s.point, const Offset(.5, .5));
+      expect(s.axis, Axis.horizontal);
+    });
+
+    test('for seats that don\'t touch is on the edge facing the other', () {
+      // Top end to bottom end, past the knocked-out right side.
+      final s = seamBetween(square, 0, 2);
+      expect(s.point.dx, closeTo(.5, 1e-9));
+      expect(s.point.dy, closeTo(.3, 1e-9));
+      expect(s.axis, Axis.horizontal);
+    });
+
+    test('with nobody else left, faces the middle of the table', () {
+      final s = seamBetween(square, 1, 1);
+      expect(s.point.dx, closeTo(.5, 1e-9));
+      expect(s.point.dy, closeTo(.5, 1e-9));
+      expect(s.axis, Axis.vertical);
+    });
+  });
+
   for (final MapEntry(key: count, value: layouts) in tableLayouts.entries) {
     for (var l = 0; l < layouts.length; l++) {
       final seats = layouts[l].seats;

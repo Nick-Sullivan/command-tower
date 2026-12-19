@@ -5,6 +5,7 @@ import 'package:command_tower/settings/app_settings.dart';
 import 'package:command_tower/sound/sounds.dart';
 import 'package:command_tower/widgets/player_panel.dart';
 import 'package:command_tower/widgets/skull.dart';
+import 'package:command_tower/widgets/turn_highlight.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1212,20 +1213,29 @@ void main() {
   group('turn timer', () {
     Finder inSeat(int seat, Key key) =>
         find.descendant(of: _seat(seat), matching: find.byKey(key));
-    const border = ValueKey('turn-border');
+    Finder border(int seat) => find.byKey(ValueKey(('turn-border', seat)));
+    final anyBorder = find.byType(TurnHighlight);
+    Finder endButton(int seat) => find.byKey(ValueKey(('end-turn', seat)));
+    Finder startButton(int seat) => find.byKey(ValueKey(('start-turn', seat)));
     const clockKey = ValueKey('turn-clock');
-    String clockIn(WidgetTester tester, int seat) =>
-        tester.widget<Text>(inSeat(seat, clockKey)).data!;
+    String clockIn(WidgetTester tester, int seat) => tester
+        .widget<Text>(
+          find.descendant(of: endButton(seat), matching: find.byKey(clockKey)),
+        )
+        .data!;
+    // In each bar while anyone may go first; between the panels once it's
+    // someone's turn.
     const startKey = ValueKey('start-turn');
     Future<void> pushToStart(WidgetTester tester, int seat) async {
-      await tester.tap(inSeat(seat, startKey));
+      final inBar = inSeat(seat, startKey);
+      await tester.tap(inBar.evaluate().isNotEmpty ? inBar : startButton(seat));
       await tester.pump();
     }
 
     testWidgets('off by default: no turns shown', (tester) async {
       await _pumpApp(tester);
       await tester.pump();
-      expect(find.byKey(border), findsNothing);
+      expect(anyBorder, findsNothing);
       expect(_game.turnPlayer, isNull);
     });
 
@@ -1239,7 +1249,7 @@ void main() {
       // With nobody picked to go first, everyone can push to start, and
       // it's nobody's turn yet.
       expect(_game.turnPlayer, isNull);
-      expect(find.byKey(border), findsNothing);
+      expect(anyBorder, findsNothing);
       expect(find.byKey(clockKey), findsNothing);
       for (var seat = 0; seat < 4; seat++) {
         expect(
@@ -1256,29 +1266,52 @@ void main() {
       await pushToStart(tester, 0);
       expect(_game.turnPlayer, 0);
       expect(find.byKey(startKey), findsNothing);
-      expect(inSeat(0, border), findsOneWidget);
-      expect(find.byKey(border), findsOneWidget);
-      expect(clockIn(tester, 0), '0:00');
+      expect(border(0), findsOneWidget);
+      expect(anyBorder, findsOneWidget);
       // The time is part of the end-turn button itself.
+      expect(clockIn(tester, 0), '0:00');
+
+      // The button straddles the seam between the top end and the next
+      // player clockwise, the right side, and faces the top end.
+      final button = tester.getRect(endButton(0));
+      expect(button.overlaps(tester.getRect(_seat(_top))), isTrue);
+      expect(button.overlaps(tester.getRect(_seat(_right))), isTrue);
       expect(
-        find.descendant(
-          of: inSeat(0, const ValueKey('end-turn')),
-          matching: find.byKey(clockKey),
-        ),
-        findsOneWidget,
+        tester
+            .widget<RotatedBox>(
+              find.ancestor(
+                of: endButton(0),
+                matching: find.byType(RotatedBox),
+              ),
+            )
+            .quarterTurns,
+        2,
       );
 
       await tester.pump(const Duration(seconds: 65));
       expect(clockIn(tester, 0), '1:05');
 
       // Only the active player has the end-turn button.
-      expect(inSeat(1, const ValueKey('end-turn')), findsNothing);
-      await tester.tap(inSeat(0, const ValueKey('end-turn')));
+      expect(endButton(1), findsNothing);
+      await tester.tap(endButton(0));
       await tester.pump();
       expect(_game.turnPlayer, 1);
-      expect(inSeat(1, border), findsOneWidget);
-      expect(inSeat(0, border), findsNothing);
+      expect(border(1), findsOneWidget);
+      expect(border(0), findsNothing);
       expect(clockIn(tester, 1), '0:00');
+
+      // A second tap where the button was, as it fades, passes nothing on.
+      await tester.tapAt(button.center);
+      await tester.pump();
+      expect(_game.turnPlayer, 1);
+
+      // The wipe settles on the next player, the button on the next seam.
+      await tester.pump(const Duration(seconds: 1));
+      expect(endButton(0), findsNothing);
+      expect(
+        tester.getRect(endButton(1)).overlaps(tester.getRect(_seat(_bottom))),
+        isTrue,
+      );
     });
 
     testWidgets('turn times sit with the Turn timer chip, atop Tracking', (
@@ -1335,7 +1368,7 @@ void main() {
 
       await pushToStart(tester, 0);
       await tester.pump(const Duration(seconds: 30));
-      await tester.tap(inSeat(0, const ValueKey('end-turn')));
+      await tester.tap(endButton(0));
       await tester.pump();
 
       await openStats();
@@ -1432,15 +1465,16 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
         await tester.pump();
         expect(_game.turnPlayer, isNull);
-        expect(find.byKey(border), findsNothing);
+        expect(anyBorder, findsNothing);
         expect(find.byKey(clockKey), findsNothing);
 
         // Landed: their turn, waiting for them to push to start.
         await tester.pump(const Duration(seconds: 2));
         await tester.pump();
         expect(_game.turnPlayer, chosen);
-        expect(inSeat(chosen, border), findsOneWidget);
-        expect(inSeat(chosen, startKey), findsOneWidget);
+        expect(border(chosen), findsOneWidget);
+        expect(startButton(chosen), findsOneWidget);
+        expect(find.byKey(startKey), findsNothing);
         expect(find.byKey(clockKey), findsNothing);
         await tester.pump(const Duration(seconds: 20));
         await pushToStart(tester, chosen);

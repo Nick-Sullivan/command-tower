@@ -217,8 +217,20 @@ class Game extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Passes the turn clockwise (seat order) to the next player still in the
-  /// game, and starts the next turn's time straight away.
+  /// Who the turn passes to next: clockwise (seat order), the next player
+  /// still in the game; the current player again if nobody else is.
+  int? get nextTurnPlayer {
+    final current = _turnPlayer;
+    if (current == null) return null;
+    for (var i = 1; i < _playerCount; i++) {
+      final candidate = (current + i) % _playerCount;
+      if (!isKnockedOut(candidate)) return candidate;
+    }
+    return current;
+  }
+
+  /// Passes the turn to [nextTurnPlayer], and starts the next turn's time
+  /// straight away.
   void endTurn() {
     final current = _turnPlayer;
     if (current == null) return;
@@ -227,15 +239,7 @@ class Game extends ChangeNotifier {
       _turnTotals[current] += turnElapsed;
       _turnHistory.add((current, turnElapsed));
     }
-    var next = current;
-    for (var i = 1; i <= _playerCount; i++) {
-      final candidate = (current + i) % _playerCount;
-      if (!isKnockedOut(candidate)) {
-        next = candidate;
-        break;
-      }
-    }
-    _turnPlayer = next;
+    _turnPlayer = nextTurnPlayer;
     _turnStarted = clock.now();
     _turnPaused = null;
     notifyListeners();

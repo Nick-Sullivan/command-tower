@@ -55,6 +55,52 @@ List<int> othersLeftToRight(TableLayout layout, int seat, Size screen) {
   return others;
 }
 
+/// Where [from]'s seat meets [to]'s, as fractions of the screen, and which
+/// way the edge between them runs. Seats that share an edge meet at its
+/// middle. Otherwise (someone knocked out sits between them) it's the point
+/// on [from]'s edge nearest [to], or nearest the middle of the table when
+/// they're the same seat.
+({Offset point, Axis axis}) seamBetween(TableLayout layout, int from, int to) {
+  final a = layout.seats[from].rect;
+  final b = layout.seats[to].rect;
+  bool same(double x, double y) => (x - y).abs() < 1e-9;
+  if (from != to) {
+    final besideRight = same(a.right, b.left);
+    if (besideRight || same(a.left, b.right)) {
+      final top = max(a.top, b.top);
+      final bottom = min(a.bottom, b.bottom);
+      if (bottom > top) {
+        return (
+          point: Offset(besideRight ? a.right : a.left, (top + bottom) / 2),
+          axis: Axis.vertical,
+        );
+      }
+    }
+    final above = same(a.bottom, b.top);
+    if (above || same(a.top, b.bottom)) {
+      final left = max(a.left, b.left);
+      final right = min(a.right, b.right);
+      if (right > left) {
+        return (
+          point: Offset((left + right) / 2, above ? a.bottom : a.top),
+          axis: Axis.horizontal,
+        );
+      }
+    }
+  }
+  final target = from == to ? const Offset(.5, .5) : b.center;
+  final x = target.dx.clamp(a.left, a.right);
+  final y = target.dy.clamp(a.top, a.bottom);
+  final toEdge = [x - a.left, a.right - x, y - a.top, a.bottom - y];
+  final nearest = toEdge.indexOf(toEdge.reduce(min));
+  return switch (nearest) {
+    0 => (point: Offset(a.left, y), axis: Axis.vertical),
+    1 => (point: Offset(a.right, y), axis: Axis.vertical),
+    2 => (point: Offset(x, a.top), axis: Axis.horizontal),
+    _ => (point: Offset(x, a.bottom), axis: Axis.horizontal),
+  };
+}
+
 const minPlayers = 2;
 const maxPlayers = 6;
 

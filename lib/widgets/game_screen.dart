@@ -1,12 +1,17 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../game/game.dart';
 import '../game/layouts.dart';
 import '../settings/app_settings.dart';
+import '../sound/sounds.dart';
 import 'dice_roller.dart';
 import 'game_menu.dart';
 import 'player_panel.dart';
 import 'starting_player_spin.dart';
+import 'turn_button.dart';
+import 'turn_highlight.dart';
 
 /// The table: every player's panel facing their seat, and the menu button
 /// where the panels meet.
@@ -18,6 +23,55 @@ class GameScreen extends StatelessWidget {
 
   static const _gap = 6.0;
   static const _menuButtonSize = 48.0;
+  static const _menuGap = 8.0;
+  static const _turnButtonHeight = 64.0;
+
+  /// The turn's time and the button that ends it, on the seam between the
+  /// player whose turn it is and the next, facing the one whose turn it is.
+  /// Before the first turn it says "Push to start" instead.
+  Widget _turnButton(BuildContext context, Size size, Rect menu, int player) {
+    final next = game.nextTurnPlayer ?? player;
+    final seam = seamBetween(game.layout, player, next);
+    final waiting = game.turnWaiting;
+    return CustomSingleChildLayout(
+      key: ValueKey(('turn-button', player, next)),
+      delegate: _SeamLayout(
+        anchor: Offset(seam.point.dx * size.width, seam.point.dy * size.height),
+        axis: seam.axis,
+        avoid: menu,
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: RotatedBox(
+          quarterTurns: game.layout.seats[player].quarterTurns,
+          child: GestureDetector(
+            key: ValueKey((waiting ? 'start-turn' : 'end-turn', player)),
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              // A button still fading out from a turn just passed does
+              // nothing, so a double tap can't pass two turns.
+              if (game.turnPlayer != player) return;
+              SoundScope.vibrate(context);
+              if (game.turnWaiting) {
+                game.beginTurn(player);
+              } else {
+                game.endTurn();
+              }
+            },
+            child: Padding(
+              padding: const EdgeInsets.all(6),
+              child: TurnPill(
+                height: _turnButtonHeight,
+                color: playerColors[player],
+                elapsed: waiting ? null : () => game.turnElapsed,
+                raised: true,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -52,6 +106,14 @@ class GameScreen extends StatelessWidget {
                     ).deflate(_gap / 2),
                 ];
                 final startingPlayer = game.startingPlayer;
+                final turnPlayer = turns ? game.turnPlayer : null;
+                final menu = Rect.fromCenter(
+                  center: size.center(Offset.zero),
+                  width: settings.dice
+                      ? _menuButtonSize * 2 + _menuGap
+                      : _menuButtonSize,
+                  height: _menuButtonSize,
+                );
                 // The first touch anywhere on the table clears the starting
                 // player's highlight (and skips the spin, if it's running).
                 return Listener(
@@ -85,18 +147,12 @@ class GameScreen extends StatelessWidget {
                                   ),
                               ],
                               commanderDamage: settings.commanderDamage,
-                              turnElapsed: turns && game.turnPlayer == i
-                                  ? () => game.turnElapsed
-                                  : null,
-                              onEndTurn: turns && game.turnPlayer == i
-                                  ? game.endTurn
-                                  : null,
-                              // Before the first turn: the picked player, or
-                              // with nobody picked, everyone, can start it.
+                              // With nobody picked to go first, everyone can
+                              // start the first turn.
                               turnWaiting:
                                   turns &&
                                   game.turnWaiting &&
-                                  (game.turnPlayer ?? i) == i,
+                                  turnPlayer == null,
                               onStartTurn: () => game.beginTurn(i),
                               counters: [
                                 for (final c in counters)
@@ -115,6 +171,21 @@ class GameScreen extends StatelessWidget {
                             ),
                           ),
                         ),
+                      if (turnPlayer != null) ...[
+                        Positioned.fill(
+                          child: TurnHighlight(
+                            key: ValueKey(('turn-highlight', game.generation)),
+                            panels: rects,
+                            player: turnPlayer,
+                          ),
+                        ),
+                        Positioned.fill(
+                          child: AnimatedSwitcher(
+                            duration: TurnHighlight.duration,
+                            child: _turnButton(context, size, menu, turnPlayer),
+                          ),
+                        ),
+                      ],
                       // Where the panels meet: the ⚙, and the dice beside it
                       // when they're turned on.
                       Positioned(
@@ -133,7 +204,7 @@ class GameScreen extends StatelessWidget {
                               ),
                             ),
                             if (settings.dice) ...[
-                              const SizedBox(width: 8),
+                              const SizedBox(width: _menuGap),
                               SizedBox.square(
                                 dimension: _menuButtonSize,
                                 child: DiceButton(settings: settings),
@@ -160,4 +231,79 @@ class GameScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Centres the turn button on [anchor], a point on a seam running along
+/// [axis]. If that would put it over the ⚙ ([avoid]), it slides along the
+/// seam until it's clear, shrinking to fit the room there if it must.
+class _SeamLayout extends SingleChildLayoutDelegate {
+  _SeamLayout({required this.anchor, required this.axis, required this.avoid});
+
+  final Offset anchor;
+  final Axis axis;
+  final Rect avoid;
+
+  static const _margin = 8.0;
+
+  Rect get _keepClear => avoid.inflate(_margin);
+
+  /// Whether the seam's middle is under the ⚙, as when two players split the
+  /// screen down the middle.
+  bool get _onMenu => _keepClear.contains(anchor);
+
+  /// The room along the seam before and after the ⚙.
+  (double, double) _room(Size size) => axis == Axis.horizontal
+      ? (_keepClear.left, size.width - _keepClear.right)
+      : (_keepClear.top, size.height - _keepClear.bottom);
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
+    final loose = constraints.loosen();
+    if (!_onMenu) return loose;
+    final (before, after) = _room(constraints.biggest);
+    final room = max(before, after);
+    return axis == Axis.horizontal
+        ? loose.copyWith(maxWidth: room)
+        : loose.copyWith(maxHeight: room);
+  }
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    var rect = Rect.fromCenter(
+      center: anchor,
+      width: childSize.width,
+      height: childSize.height,
+    );
+    if (rect.overlaps(_keepClear)) {
+      final (before, after) = _room(size);
+      final horizontal = axis == Axis.horizontal;
+      final forward = _onMenu
+          ? after >= before
+          : (horizontal ? anchor.dx : anchor.dy) >=
+                (horizontal ? avoid.center.dx : avoid.center.dy);
+      rect = horizontal
+          ? rect.translate(
+              forward
+                  ? _keepClear.right - rect.left
+                  : _keepClear.left - rect.right,
+              0,
+            )
+          : rect.translate(
+              0,
+              forward
+                  ? _keepClear.bottom - rect.top
+                  : _keepClear.top - rect.bottom,
+            );
+    }
+    return Offset(
+      rect.left.clamp(0, max(0, size.width - childSize.width)),
+      rect.top.clamp(0, max(0, size.height - childSize.height)),
+    );
+  }
+
+  @override
+  bool shouldRelayout(_SeamLayout oldDelegate) =>
+      oldDelegate.anchor != anchor ||
+      oldDelegate.axis != axis ||
+      oldDelegate.avoid != avoid;
 }

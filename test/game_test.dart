@@ -193,10 +193,27 @@ void main() {
       game.endTurn();
       expect(game.turnPlayer, 1);
       game.changeLife(2, -40);
+      expect(game.nextTurnPlayer, 3);
       game.endTurn();
       expect(game.turnPlayer, 3);
       game.endTurn();
       expect(game.turnPlayer, 0);
+    });
+
+    test('with everyone else out, the next turn is the same player\'s', () {
+      final game = Game()
+        ..startTurns()
+        ..beginTurn(0);
+      for (final p in [1, 2, 3]) {
+        game.changeLife(p, -40);
+      }
+      expect(game.nextTurnPlayer, 0);
+      game.endTurn();
+      expect(game.turnPlayer, 0);
+    });
+
+    test('nobody is next before anyone\'s turn', () {
+      expect((Game()..startTurns()).nextTurnPlayer, isNull);
     });
 
     test('each turn restarts the time', () {
