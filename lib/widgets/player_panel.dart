@@ -67,6 +67,7 @@ class PlayerPanel extends StatefulWidget {
     required this.onLifeChange,
     required this.onDamageChange,
     this.onCounterChange,
+    this.isTurn = false,
     this.turnWaiting = false,
     this.onStartTurn,
   });
@@ -92,6 +93,9 @@ class PlayerPanel extends StatefulWidget {
   /// The counters turned on in settings, in bar order.
   final List<CounterValue> counters;
   final void Function(Counter counter, int delta)? onCounterChange;
+
+  /// Whether it's this player's turn: the panel is outlined.
+  final bool isTurn;
 
   /// Whether the first turn is waiting for whoever pushes first, who goes
   /// first: the bar says "Push to start". Once it's someone's turn, the turn
@@ -245,6 +249,17 @@ class _PlayerPanelState extends State<PlayerPanel> {
               child: const ColoredBox(color: _fog),
             ),
           ),
+          // Whose turn it is.
+          if (widget.isTurn)
+            IgnorePointer(
+              child: DecoratedBox(
+                key: const ValueKey('turn-border'),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.white, width: 4),
+                ),
+              ),
+            ),
         ],
       ),
     );

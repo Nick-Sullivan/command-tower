@@ -5,7 +5,7 @@ import 'package:command_tower/settings/app_settings.dart';
 import 'package:command_tower/sound/sounds.dart';
 import 'package:command_tower/widgets/player_panel.dart';
 import 'package:command_tower/widgets/skull.dart';
-import 'package:command_tower/widgets/turn_highlight.dart';
+import 'package:command_tower/widgets/turn_button.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1213,8 +1213,9 @@ void main() {
   group('turn timer', () {
     Finder inSeat(int seat, Key key) =>
         find.descendant(of: _seat(seat), matching: find.byKey(key));
-    Finder border(int seat) => find.byKey(ValueKey(('turn-border', seat)));
-    final anyBorder = find.byType(TurnHighlight);
+    const borderKey = ValueKey('turn-border');
+    Finder border(int seat) => inSeat(seat, borderKey);
+    final anyBorder = find.byKey(borderKey);
     Finder endButton(int seat) => find.byKey(ValueKey(('end-turn', seat)));
     Finder startButton(int seat) => find.byKey(ValueKey(('start-turn', seat)));
     const clockKey = ValueKey('turn-clock');
@@ -1287,6 +1288,19 @@ void main() {
             .quarterTurns,
         2,
       );
+      // Its ripples flow down the screen toward the right side: "up" for
+      // the top end, who sits upside down.
+      expect(
+        tester
+            .widget<TurnPill>(
+              find.descendant(
+                of: endButton(0),
+                matching: find.byType(TurnPill),
+              ),
+            )
+            .flow,
+        const Offset(0, -1),
+      );
 
       await tester.pump(const Duration(seconds: 65));
       expect(clockIn(tester, 0), '1:05');
@@ -1305,7 +1319,7 @@ void main() {
       await tester.pump();
       expect(_game.turnPlayer, 1);
 
-      // The wipe settles on the next player, the button on the next seam.
+      // Once it's faded, the button sits on the next seam.
       await tester.pump(const Duration(seconds: 1));
       expect(endButton(0), findsNothing);
       expect(
@@ -1406,7 +1420,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(button), findsOneWidget);
       await tester.tap(find.text('Done'));
-      await tester.pumpAndSettle();
+      // The turn button's ripples never settle once the turn runs again.
+      await tester.pump(const Duration(seconds: 1));
     });
 
     testWidgets('a long game\'s turn times open on the latest round', (
@@ -1506,7 +1521,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pump(const Duration(minutes: 2));
       await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
+      // Not pumpAndSettle: the turn button's ripples never settle once the
+      // turn runs again.
+      await tester.pump(const Duration(seconds: 1));
       await tester.pump(const Duration(seconds: 1));
       // Ten seconds before, the menu's time ignored, then the dialog's close
       // animation and a second's tick: well under the two minutes.

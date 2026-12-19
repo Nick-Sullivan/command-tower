@@ -11,7 +11,6 @@ import 'game_menu.dart';
 import 'player_panel.dart';
 import 'starting_player_spin.dart';
 import 'turn_button.dart';
-import 'turn_highlight.dart';
 
 /// The table: every player's panel facing their seat, and the menu button
 /// where the panels meet.
@@ -27,12 +26,26 @@ class GameScreen extends StatelessWidget {
   static const _turnButtonHeight = 64.0;
 
   /// The turn's time and the button that ends it, on the seam between the
-  /// player whose turn it is and the next, facing the one whose turn it is.
-  /// Before the first turn it says "Push to start" instead.
+  /// player whose turn it is and the next, facing the one whose turn it is,
+  /// with a wave flowing across it toward the next. Before the first turn it
+  /// says "Push to start" instead.
   Widget _turnButton(BuildContext context, Size size, Rect menu, int player) {
     final next = game.nextTurnPlayer ?? player;
     final seam = seamBetween(game.layout, player, next);
     final waiting = game.turnWaiting;
+    final quarterTurns = game.layout.seats[player].quarterTurns;
+    // Across the seam, toward the next player (or the middle of the table,
+    // with nobody else left)...
+    final target = next == player
+        ? const Offset(.5, .5)
+        : game.layout.seats[next].rect.center;
+    var flow = seam.axis == Axis.horizontal
+        ? Offset(0, (target.dy - seam.point.dy).sign)
+        : Offset((target.dx - seam.point.dx).sign, 0);
+    // ...as seen by the button, which is turned to face its player.
+    for (var t = 0; t < quarterTurns; t++) {
+      flow = Offset(flow.dy, -flow.dx);
+    }
     return CustomSingleChildLayout(
       key: ValueKey(('turn-button', player, next)),
       delegate: _SeamLayout(
@@ -43,7 +56,7 @@ class GameScreen extends StatelessWidget {
       child: FittedBox(
         fit: BoxFit.scaleDown,
         child: RotatedBox(
-          quarterTurns: game.layout.seats[player].quarterTurns,
+          quarterTurns: quarterTurns,
           child: GestureDetector(
             key: ValueKey((waiting ? 'start-turn' : 'end-turn', player)),
             behavior: HitTestBehavior.opaque,
@@ -65,6 +78,9 @@ class GameScreen extends StatelessWidget {
                 color: playerColors[player],
                 elapsed: waiting ? null : () => game.turnElapsed,
                 raised: true,
+                flow: flow,
+                // Still while the turn is paused, as the clock is.
+                flowing: game.turnPaused == null,
               ),
             ),
           ),
@@ -147,6 +163,7 @@ class GameScreen extends StatelessWidget {
                                   ),
                               ],
                               commanderDamage: settings.commanderDamage,
+                              isTurn: turnPlayer == i,
                               // With nobody picked to go first, everyone can
                               // start the first turn.
                               turnWaiting:
@@ -171,21 +188,13 @@ class GameScreen extends StatelessWidget {
                             ),
                           ),
                         ),
-                      if (turnPlayer != null) ...[
-                        Positioned.fill(
-                          child: TurnHighlight(
-                            key: ValueKey(('turn-highlight', game.generation)),
-                            panels: rects,
-                            player: turnPlayer,
-                          ),
-                        ),
+                      if (turnPlayer != null)
                         Positioned.fill(
                           child: AnimatedSwitcher(
-                            duration: TurnHighlight.duration,
+                            duration: const Duration(milliseconds: 300),
                             child: _turnButton(context, size, menu, turnPlayer),
                           ),
                         ),
-                      ],
                       // Where the panels meet: the ⚙, and the dice beside it
                       // when they're turned on.
                       Positioned(
