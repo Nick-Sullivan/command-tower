@@ -59,8 +59,16 @@ List<int> othersLeftToRight(TableLayout layout, int seat, Size screen) {
 /// way the edge between them runs. Seats that share an edge meet at its
 /// middle. Otherwise (someone knocked out sits between them) it's the point
 /// on [from]'s edge nearest [to], or nearest the middle of the table when
-/// they're the same seat.
-({Offset point, Axis axis}) seamBetween(TableLayout layout, int from, int to) {
+/// they're the same seat; where that's a corner, on the edge with a seat the
+/// turn passes over ([past]) if there is one, so it doesn't look like the
+/// turn goes to whoever sits along the other. [shared] says whether they
+/// share an edge.
+({Offset point, Axis axis, bool shared}) seamBetween(
+  TableLayout layout,
+  int from,
+  int to, {
+  Iterable<int> past = const [],
+}) {
   final a = layout.seats[from].rect;
   final b = layout.seats[to].rect;
   bool same(double x, double y) => (x - y).abs() < 1e-9;
@@ -73,6 +81,7 @@ List<int> othersLeftToRight(TableLayout layout, int seat, Size screen) {
         return (
           point: Offset(besideRight ? a.right : a.left, (top + bottom) / 2),
           axis: Axis.vertical,
+          shared: true,
         );
       }
     }
@@ -84,6 +93,7 @@ List<int> othersLeftToRight(TableLayout layout, int seat, Size screen) {
         return (
           point: Offset((left + right) / 2, above ? a.bottom : a.top),
           axis: Axis.horizontal,
+          shared: true,
         );
       }
     }
@@ -92,12 +102,26 @@ List<int> othersLeftToRight(TableLayout layout, int seat, Size screen) {
   final x = target.dx.clamp(a.left, a.right);
   final y = target.dy.clamp(a.top, a.bottom);
   final toEdge = [x - a.left, a.right - x, y - a.top, a.bottom - y];
-  final nearest = toEdge.indexOf(toEdge.reduce(min));
+  final closest = toEdge.reduce(min);
+  bool bordersPast(int edge) => past.any((s) {
+    final p = layout.seats[s].rect;
+    return switch (edge) {
+      0 => same(a.left, p.right),
+      1 => same(a.right, p.left),
+      2 => same(a.top, p.bottom),
+      _ => same(a.bottom, p.top),
+    };
+  });
+  final tied = [
+    for (var e = 0; e < 4; e++)
+      if (same(toEdge[e], closest)) e,
+  ];
+  final nearest = tied.firstWhere(bordersPast, orElse: () => tied.first);
   return switch (nearest) {
-    0 => (point: Offset(a.left, y), axis: Axis.vertical),
-    1 => (point: Offset(a.right, y), axis: Axis.vertical),
-    2 => (point: Offset(x, a.top), axis: Axis.horizontal),
-    _ => (point: Offset(x, a.bottom), axis: Axis.horizontal),
+    0 => (point: Offset(a.left, y), axis: Axis.vertical, shared: false),
+    1 => (point: Offset(a.right, y), axis: Axis.vertical, shared: false),
+    2 => (point: Offset(x, a.top), axis: Axis.horizontal, shared: false),
+    _ => (point: Offset(x, a.bottom), axis: Axis.horizontal, shared: false),
   };
 }
 

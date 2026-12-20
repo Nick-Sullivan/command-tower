@@ -80,6 +80,19 @@ void main() {
       expect(s.axis, Axis.horizontal);
     });
 
+    test('for seats meeting at a corner runs along whoever is passed over', () {
+      // Two per side: top right to bottom left, past bottom right (below),
+      // not along top left's edge.
+      final twoPerSide = tableLayouts[4]![1];
+      final s = seamBetween(twoPerSide, 0, 2, past: [1]);
+      expect(s.point, const Offset(.5, .5));
+      expect(s.axis, Axis.horizontal);
+      expect(s.shared, isFalse);
+      // Past top left instead (the other way round the table).
+      final t = seamBetween(twoPerSide, 0, 2, past: [3]);
+      expect(t.axis, Axis.vertical);
+    });
+
     test('with nobody else left, faces the middle of the table', () {
       final s = seamBetween(square, 1, 1);
       expect(s.point.dx, closeTo(.5, 1e-9));

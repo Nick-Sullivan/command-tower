@@ -61,11 +61,13 @@ class Game extends ChangeNotifier {
     final after = max(0, values[player] + delta);
     if (after == values[player]) return;
     values[player] = after;
+    _checkOneLeft();
     notifyListeners();
   }
 
   void changeLife(int player, int delta) {
     _life[player] += delta;
+    _checkOneLeft();
     notifyListeners();
   }
 
@@ -83,6 +85,7 @@ class Game extends ChangeNotifier {
     if (after == before) return 0;
     _commanderDamage[to][from] = after;
     _life[to] -= after - before;
+    _checkOneLeft();
     notifyListeners();
     return after - before;
   }
@@ -113,10 +116,19 @@ class Game extends ChangeNotifier {
   DateTime? get turnStarted => _turnStarted;
   DateTime? _turnStarted;
 
-  /// When the turn's time was paused (while the menu is open), or null while
-  /// it's running.
+  /// When the turn's time was paused (while the menu is open, or once only
+  /// one player is left), or null while it's running.
   DateTime? get turnPaused => _turnPaused;
   DateTime? _turnPaused;
+
+  /// Whether the menu has the turn paused.
+  bool _menuOpen = false;
+
+  /// Whether at most one player is still in, so there are no turns left to
+  /// time.
+  bool get _oneLeft =>
+      Iterable.generate(_playerCount).where((p) => !isKnockedOut(p)).length <=
+      1;
 
   /// How long the current turn has run, not counting pauses.
   Duration get turnElapsed {
@@ -126,21 +138,39 @@ class Game extends ChangeNotifier {
     return elapsed.isNegative ? Duration.zero : elapsed;
   }
 
-  /// Freezes the turn's time, e.g. while the menu is open.
+  /// Freezes the turn's time while the menu is open.
   void pauseTurn() {
-    if (_turnStarted == null || _turnPaused != null) return;
-    _turnPaused = clock.now();
-    notifyListeners();
+    _menuOpen = true;
+    if (_freezeTurn()) notifyListeners();
   }
 
-  /// Carries on from where [pauseTurn] froze it.
+  /// Carries on from where [pauseTurn] froze it, unless only one player is
+  /// left.
   void resumeTurn() {
+    _menuOpen = false;
+    if (!_oneLeft && _thawTurn()) notifyListeners();
+  }
+
+  /// Pauses the turn's time once only one player is left, and carries on if
+  /// someone comes back (the menu permitting). Returns whether it changed.
+  bool _checkOneLeft() {
+    if (_oneLeft) return _freezeTurn();
+    return !_menuOpen && _thawTurn();
+  }
+
+  bool _freezeTurn() {
+    if (_turnStarted == null || _turnPaused != null) return false;
+    _turnPaused = clock.now();
+    return true;
+  }
+
+  bool _thawTurn() {
     final paused = _turnPaused;
     final started = _turnStarted;
-    if (paused == null || started == null) return;
+    if (paused == null || started == null) return false;
     _turnStarted = started.add(clock.now().difference(paused));
     _turnPaused = null;
-    notifyListeners();
+    return true;
   }
 
   /// Each player's finished turns: how many, and their time added up.
@@ -214,6 +244,7 @@ class Game extends ChangeNotifier {
     if (_turnPlayer != null && _turnPlayer != player) return;
     _turnPlayer = player;
     _turnStarted = clock.now();
+    _checkOneLeft();
     notifyListeners();
   }
 
@@ -230,7 +261,7 @@ class Game extends ChangeNotifier {
   }
 
   /// Passes the turn to [nextTurnPlayer], and starts the next turn's time
-  /// straight away.
+  /// straight away (unless only one player is left).
   void endTurn() {
     final current = _turnPlayer;
     if (current == null) return;
@@ -242,6 +273,7 @@ class Game extends ChangeNotifier {
     _turnPlayer = nextTurnPlayer;
     _turnStarted = clock.now();
     _turnPaused = null;
+    _checkOneLeft();
     notifyListeners();
   }
 
@@ -336,6 +368,8 @@ class Game extends ChangeNotifier {
         if (turnPaused is int) {
           game._turnPaused = DateTime.fromMillisecondsSinceEpoch(turnPaused);
         }
+        // Saved by a version that kept timing with one player left.
+        if (game._oneLeft) game._freezeTurn();
       }
     }
 

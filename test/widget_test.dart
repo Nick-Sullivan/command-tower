@@ -1328,6 +1328,39 @@ void main() {
       );
     });
 
+    testWidgets('past someone knocked out, the button stays on the edge of '
+        'whose turn it is', (tester) async {
+      final settings = await _pumpApp(tester);
+      // Two per side: 0 top right, 1 bottom right, 2 bottom left, 3 top left.
+      _game.newGame(playerCount: 4, layoutIndex: 1, startingLife: 40);
+      settings.setTurnTimer(true);
+      await tester.pump();
+      await tester.pump();
+      _game.beginTurn(0);
+      _game.changeLife(1, -40);
+      await tester.pump();
+      expect(_game.nextTurnPlayer, 2);
+      // 0 and 2 only meet at the ⚙: the button slides off it along 0's edge
+      // with 1, who's out, not down between 1 and 2, nor between 0 and 3.
+      final button = tester.getRect(endButton(0));
+      expect(button.overlaps(tester.getRect(_seat(0))), isTrue);
+      expect(button.overlaps(tester.getRect(_seat(1))), isTrue);
+      expect(button.overlaps(tester.getRect(_seat(2))), isFalse);
+      expect(button.overlaps(tester.getRect(_seat(3))), isFalse);
+      // Its ripples point down and to the left, at 2.
+      var flow = tester
+          .widget<TurnPill>(
+            find.descendant(of: endButton(0), matching: find.byType(TurnPill)),
+          )
+          .flow!;
+      // On screen: turned clockwise as 0's panel is, three quarter turns.
+      for (var t = 0; t < 3; t++) {
+        flow = Offset(-flow.dy, flow.dx);
+      }
+      expect(flow.dx, lessThan(0));
+      expect(flow.dy, greaterThan(0));
+    });
+
     testWidgets('turn times sit with the Turn timer chip, atop Tracking', (
       tester,
     ) async {

@@ -31,17 +31,29 @@ class GameScreen extends StatelessWidget {
   /// says "Push to start" instead.
   Widget _turnButton(BuildContext context, Size size, Rect menu, int player) {
     final next = game.nextTurnPlayer ?? player;
-    final seam = seamBetween(game.layout, player, next);
+    final count = game.playerCount;
+    final seam = seamBetween(
+      game.layout,
+      player,
+      next,
+      past: [
+        for (var s = (player + 1) % count; s != next; s = (s + 1) % count) s,
+      ],
+    );
     final waiting = game.turnWaiting;
     final quarterTurns = game.layout.seats[player].quarterTurns;
-    // Across the seam, toward the next player (or the middle of the table,
-    // with nobody else left)...
+    // Across the seam, toward the next player; straight at them if their
+    // panel doesn't share the seam (someone knocked out sits between); or at
+    // the middle of the table, with nobody else left...
     final target = next == player
         ? const Offset(.5, .5)
         : game.layout.seats[next].rect.center;
-    var flow = seam.axis == Axis.horizontal
-        ? Offset(0, (target.dy - seam.point.dy).sign)
-        : Offset((target.dx - seam.point.dx).sign, 0);
+    var flow = seam.shared
+        ? (seam.axis == Axis.horizontal
+              ? Offset(0, (target.dy - seam.point.dy).sign)
+              : Offset((target.dx - seam.point.dx).sign, 0))
+        : (target - seam.point).scale(size.width, size.height);
+    if (flow != Offset.zero) flow /= flow.distance;
     // ...as seen by the button, which is turned to face its player.
     for (var t = 0; t < quarterTurns; t++) {
       flow = Offset(flow.dy, -flow.dx);
@@ -52,6 +64,10 @@ class GameScreen extends StatelessWidget {
         anchor: Offset(seam.point.dx * size.width, seam.point.dy * size.height),
         axis: seam.axis,
         avoid: menu,
+        home: game.layout.seats[player].rect.center.scale(
+          size.width,
+          size.height,
+        ),
       ),
       child: FittedBox(
         fit: BoxFit.scaleDown,
@@ -246,11 +262,21 @@ class GameScreen extends StatelessWidget {
 /// [axis]. If that would put it over the ⚙ ([avoid]), it slides along the
 /// seam until it's clear, shrinking to fit the room there if it must.
 class _SeamLayout extends SingleChildLayoutDelegate {
-  _SeamLayout({required this.anchor, required this.axis, required this.avoid});
+  _SeamLayout({
+    required this.anchor,
+    required this.axis,
+    required this.avoid,
+    required this.home,
+  });
 
   final Offset anchor;
   final Axis axis;
   final Rect avoid;
+
+  /// The middle of the panel whose turn it is: sliding off the ⚙, the button
+  /// goes its way, so it stays on that player's edge. (Next to someone
+  /// knocked out, the two players' panels may only meet at the ⚙.)
+  final Offset home;
 
   static const _margin = 8.0;
 
@@ -286,10 +312,13 @@ class _SeamLayout extends SingleChildLayoutDelegate {
     if (rect.overlaps(_keepClear)) {
       final (before, after) = _room(size);
       final horizontal = axis == Axis.horizontal;
-      final forward = _onMenu
-          ? after >= before
-          : (horizontal ? anchor.dx : anchor.dy) >=
-                (horizontal ? avoid.center.dx : avoid.center.dy);
+      double along(Offset p) => horizontal ? p.dx : p.dy;
+      final towardHome = along(home) - along(anchor);
+      final forward = !_onMenu
+          ? along(anchor) >= along(avoid.center)
+          : towardHome.abs() > 1e-6
+          ? towardHome > 0
+          : after >= before;
       rect = horizontal
           ? rect.translate(
               forward
@@ -314,5 +343,6 @@ class _SeamLayout extends SingleChildLayoutDelegate {
   bool shouldRelayout(_SeamLayout oldDelegate) =>
       oldDelegate.anchor != anchor ||
       oldDelegate.axis != axis ||
-      oldDelegate.avoid != avoid;
+      oldDelegate.avoid != avoid ||
+      oldDelegate.home != home;
 }

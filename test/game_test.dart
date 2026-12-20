@@ -248,6 +248,53 @@ void main() {
       });
     });
 
+    test('the time stops once only one player is left', () {
+      var now = DateTime(2026, 1, 1, 20);
+      withClock(Clock(() => now), () {
+        final game = Game()
+          ..startTurns()
+          ..beginTurn(0);
+        game.changeLife(1, -40);
+        game.changeLife(2, -40);
+        now = now.add(const Duration(seconds: 30));
+        expect(game.turnPaused, isNull);
+        game.changeLife(3, -40);
+        now = now.add(const Duration(minutes: 5));
+        expect(game.turnPaused, isNotNull);
+        expect(game.turnElapsed, const Duration(seconds: 30));
+
+        // Closing the menu doesn't start it again, nor does passing the turn.
+        game.pauseTurn();
+        game.resumeTurn();
+        expect(game.turnPaused, isNotNull);
+        game.endTurn();
+        now = now.add(const Duration(minutes: 1));
+        expect(game.turnPlayer, 0);
+        expect(game.turnElapsed, Duration.zero);
+
+        // Someone kept alive by a card carries on the time.
+        game.changeLife(3, 5);
+        expect(game.turnPaused, isNull);
+        now = now.add(const Duration(seconds: 10));
+        expect(game.turnElapsed, const Duration(seconds: 10));
+      });
+    });
+
+    test('coming back while the menu is open waits for it to close', () {
+      var now = DateTime(2026, 1, 1, 20);
+      withClock(Clock(() => now), () {
+        final game = Game(playerCount: 2, layoutIndex: 0)
+          ..startTurns()
+          ..beginTurn(0);
+        game.changeLife(1, -40);
+        game.pauseTurn();
+        game.changeLife(1, 40);
+        expect(game.turnPaused, isNotNull);
+        game.resumeTurn();
+        expect(game.turnPaused, isNull);
+      });
+    });
+
     test('counts each player\'s turns and their time', () {
       var now = DateTime(2026, 1, 1, 20);
       withClock(Clock(() => now), () {
