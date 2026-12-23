@@ -66,6 +66,13 @@ void main() {
       expect(s.axis, Axis.vertical);
     });
 
+    test('spans what two seats share, or else the whole of the edge', () {
+      final shared = seamBetween(square, 0, 1);
+      expect((shared.start, shared.end), (.5, 1));
+      final apart = seamBetween(square, 0, 2);
+      expect((apart.start, apart.end), (0, 1));
+    });
+
     test('of two ends is the middle of the screen', () {
       final s = seamBetween(tableLayouts[2]![0], 0, 1);
       expect(s.point, const Offset(.5, .5));

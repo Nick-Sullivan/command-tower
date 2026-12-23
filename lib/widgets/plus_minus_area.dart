@@ -13,10 +13,22 @@ class PlusMinusArea extends StatefulWidget {
     super.key,
     required this.onChange,
     required this.child,
-    this.markSize = 32,
+    this.markSize = defaultMarkSize,
     this.reverseSound = false,
     this.sound = true,
   });
+
+  static const defaultMarkSize = 32.0;
+
+  /// Where the − and + marks are drawn on an area of [size], so other things
+  /// can keep off them.
+  static List<Rect> markRects(Size size, {double markSize = defaultMarkSize}) {
+    final top = (size.height - markSize) / 2;
+    return [
+      Rect.fromLTWH(markSize / 2, top, markSize, markSize),
+      Rect.fromLTWH(size.width - markSize * 1.5, top, markSize, markSize),
+    ];
+  }
 
   /// Whether taps play the − and + sounds: only for things that change life,
   /// not counters like poison.

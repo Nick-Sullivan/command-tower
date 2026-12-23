@@ -248,6 +248,40 @@ void main() {
       });
     });
 
+    test('the turns are over once at most one player is left', () {
+      var now = DateTime(2026, 1, 1, 20);
+      withClock(Clock(() => now), () {
+        final game = Game(playerCount: 2);
+        game.changeLife(1, -40);
+        // No turn has begun, so there's nothing to look back on.
+        expect(game.oneLeft, isTrue);
+        expect(game.turnsOver, isFalse);
+        game.changeLife(1, 40);
+
+        game
+          ..startTurns()
+          ..beginTurn(0);
+        now = now.add(const Duration(seconds: 30));
+        game.endTurn();
+        now = now.add(const Duration(seconds: 10));
+        game.endTurn();
+        now = now.add(const Duration(seconds: 10));
+        expect(game.turnsOver, isFalse);
+        expect(game.turnAverage(0), const Duration(seconds: 20));
+        expect(game.turnAverage(1), const Duration(seconds: 10));
+
+        game.changeLife(1, -40);
+        expect(game.turnsOver, isTrue);
+        game.changeLife(0, -40);
+        expect(game.turnsOver, isTrue);
+        game
+          ..changeLife(0, 1)
+          ..changeLife(1, 1);
+        expect(game.turnsOver, isFalse);
+      });
+      expect(Game().turnAverage(0), Duration.zero);
+    });
+
     test('the time stops once only one player is left', () {
       var now = DateTime(2026, 1, 1, 20);
       withClock(Clock(() => now), () {

@@ -1,5 +1,6 @@
 import 'package:command_tower/game/dice.dart';
 import 'package:command_tower/game/game.dart';
+import 'package:command_tower/game/layouts.dart';
 import 'package:command_tower/main.dart';
 import 'package:command_tower/settings/app_settings.dart';
 import 'package:command_tower/sound/sounds.dart';
@@ -425,6 +426,50 @@ void main() {
       ];
       expect(xs[0], lessThan(xs[1]));
       expect(xs[1], lessThan(xs[2]));
+    });
+
+    testWidgets('with more than three opponents, those to either side get '
+        'their own row', (tester) async {
+      await _pumpApp(tester);
+      for (final (count, narrowest) in [(5, 100.0), (6, 70.0)]) {
+        _game.newGame(playerCount: count, layoutIndex: 0, startingLife: 40);
+        await tester.pump();
+        // The top right side panel: as its player sees it, left is down the
+        // screen and near is to the right.
+        await tester.tap(swords(0));
+        await tester.pump();
+        final others = othersLeftToRight(
+          _game.layout,
+          0,
+          const Size(1080, 2220),
+        );
+        final areas = [
+          for (final o in others) tester.getRect(damageFrom(0, o)),
+        ];
+        final across = areas.sublist(1, areas.length - 1);
+        for (final area in areas) {
+          expect(area.height, greaterThan(narrowest));
+        }
+        for (final area in across) {
+          expect(area.center.dx, closeTo(across.first.center.dx, 0.1));
+          expect(area.right, lessThan(areas.first.left));
+        }
+        expect(areas.last.center.dx, closeTo(areas.first.center.dx, 0.1));
+        expect(areas.first.center.dy, greaterThan(areas.last.center.dy));
+
+        final target = areas[1];
+        final plus = Offset(target.center.dx, target.top + target.height / 4);
+        final minus = Offset(
+          target.center.dx,
+          target.bottom - target.height / 4,
+        );
+        await tester.tapAt(plus);
+        await tester.tapAt(plus);
+        await tester.tapAt(minus);
+        await tester.pump();
+        expect(_game.commanderDamage(to: 0, from: others[1]), 1);
+        await _settle(tester);
+      }
     });
 
     testWidgets('adding damage takes it off life, and minus gives it back', (
@@ -1326,6 +1371,118 @@ void main() {
         tester.getRect(endButton(1)).overlaps(tester.getRect(_seat(_bottom))),
         isTrue,
       );
+    });
+
+    testWidgets('the button stays off the − and +, the ⚙ and the screen edge', (
+      tester,
+    ) async {
+      final settings = await _pumpApp(tester);
+      settings.setTurnTimer(true);
+      for (final dice in [false, true]) {
+        settings.setDice(dice);
+        for (final MapEntry(key: count, value: layouts)
+            in tableLayouts.entries) {
+          for (var l = 0; l < layouts.length; l++) {
+            _game.newGame(playerCount: count, layoutIndex: l, startingLife: 40);
+            await tester.pump();
+            await tester.pump();
+            _game.beginTurn(0);
+            for (var player = 0; player < count; player++) {
+              await tester.pump();
+              await tester.pump(const Duration(seconds: 1));
+              final name = '$count players, layout $l, player $player, $dice';
+              final pill = tester.getRect(
+                find.descendant(
+                  of: endButton(player),
+                  matching: find.byType(TurnPill),
+                ),
+              );
+              // Nor is it tucked against the edge of the screen. (Two players'
+              // sits lengthways beside the ⚙ and dice, where the test font's
+              // wide digits take it nearer the edge than real ones do.)
+              if (count > 2) {
+                final screen = tester.getRect(find.byType(Scaffold).first);
+                expect(
+                  screen.deflate(32).expandToInclude(pill),
+                  screen.deflate(32),
+                  reason: name,
+                );
+              }
+              for (final icon in [Icons.remove, Icons.add, Icons.settings]) {
+                final found = find.byIcon(icon);
+                for (var i = 0; i < found.evaluate().length; i++) {
+                  expect(
+                    pill.overlaps(tester.getRect(found.at(i))),
+                    isFalse,
+                    reason: '$name: $icon',
+                  );
+                }
+              }
+              _game.endTurn();
+            }
+          }
+        }
+      }
+    });
+
+    testWidgets('once the game is over, each panel shows its own times', (
+      tester,
+    ) async {
+      final settings = await _pumpApp(tester);
+      Finder times(int seat) =>
+          inSeat(seat, const ValueKey('panel-turn-times'));
+      List<String?> figures(int seat) => [
+        for (final t in tester.widgetList<Text>(
+          find.descendant(of: times(seat), matching: find.byType(Text)),
+        ))
+          t.data,
+      ];
+      settings.setTurnTimer(true);
+      _game.newGame(playerCount: 3, layoutIndex: 0, startingLife: 40);
+      await tester.pump();
+      await tester.pump();
+      _game.beginTurn(0);
+      await tester.pump(const Duration(seconds: 30));
+      _game.endTurn();
+      await tester.pump(const Duration(seconds: 10));
+      _game.changeLife(2, -40);
+      await tester.pump();
+      expect(times(0), findsNothing);
+      expect(endButton(1), findsOneWidget);
+
+      _game.changeLife(0, -40);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(figures(0), ['Turns', '1', 'Total', '0:30', 'Average', '0:30']);
+      expect(figures(1), ['Turns', '1', 'Total', '0:10', 'Average', '0:10']);
+      expect(figures(2), ['Turns', '0', 'Total', '0:00', 'Average', '–']);
+      expect(endButton(1), findsNothing);
+      expect(anyBorder, findsNothing);
+
+      // Nobody left at all: still there, and life still changes.
+      _game.changeLife(1, -40);
+      await tester.pump();
+      expect(times(1), findsOneWidget);
+      await tester.tapAt(tester.getCenter(times(0)) + const Offset(20, 0));
+      await tester.pump();
+      expect(_game.life[0], isNot(0));
+      await _settle(tester);
+
+      // Two back in: play goes on.
+      _game
+        ..changeLife(0, 5)
+        ..changeLife(1, 5);
+      await tester.pump();
+      expect(times(0), findsNothing);
+      expect(endButton(1), findsOneWidget);
+      expect(border(1), findsOneWidget);
+
+      _game
+        ..changeLife(0, -10)
+        ..changeLife(1, -10);
+      settings.setTurnTimer(false);
+      await tester.pump();
+      expect(times(0), findsNothing);
     });
 
     testWidgets('past someone knocked out, the button stays on the edge of '

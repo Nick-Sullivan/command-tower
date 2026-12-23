@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 
@@ -9,6 +10,7 @@ import 'crossed_swords.dart';
 import 'plus_minus_area.dart';
 import 'skull.dart';
 import 'turn_button.dart';
+import 'turn_clock.dart';
 
 const playerColors = [
   Color(0xFFC0392B), // red
@@ -48,6 +50,19 @@ class CounterValue {
   final int value;
 }
 
+/// One player's turns over a finished game.
+class TurnTimes {
+  const TurnTimes({
+    required this.turns,
+    required this.total,
+    required this.average,
+  });
+
+  final int turns;
+  final Duration total;
+  final Duration average;
+}
+
 /// One player's panel, laid out upright for them; wrap it in a [RotatedBox]
 /// to face their seat.
 ///
@@ -70,6 +85,7 @@ class PlayerPanel extends StatefulWidget {
     this.isTurn = false,
     this.turnWaiting = false,
     this.onStartTurn,
+    this.turnTimes,
   });
 
   final int life;
@@ -102,6 +118,28 @@ class PlayerPanel extends StatefulWidget {
   /// button sits between the panels instead (see GameScreen).
   final bool turnWaiting;
   final VoidCallback? onStartTurn;
+
+  /// Shown under the life total once the game is over; null until then.
+  final TurnTimes? turnTimes;
+
+  /// How tall the button bar is on a panel [height] tall.
+  static double barHeight(double height) => (height * 0.22).clamp(44.0, 72.0);
+
+  /// Roughly where the bar's buttons are on a panel of [size], with [buttons]
+  /// of them, so other things can keep off them.
+  static Rect barButtonsRect(Size size, int buttons) {
+    final height = barHeight(size.height);
+    final width = min(size.width * _barButtonsWidth, buttons * 64.0);
+    return Rect.fromLTWH(
+      (size.width - width) / 2,
+      size.height - height,
+      width,
+      height,
+    );
+  }
+
+  /// The most of the bar's width its buttons take.
+  static const _barButtonsWidth = 0.7;
 
   @override
   State<PlayerPanel> createState() => _PlayerPanelState();
@@ -227,7 +265,7 @@ class _PlayerPanelState extends State<PlayerPanel> {
           LayoutBuilder(
             builder: (context, constraints) {
               final size = constraints.biggest;
-              final barHeight = (size.height * 0.22).clamp(44.0, 72.0);
+              final barHeight = PlayerPanel.barHeight(size.height);
               final counter = _shownCounter;
               // Damage mode is ignored if it's since been turned off.
               if (_damageMode && widget.commanderDamage) {
@@ -249,6 +287,9 @@ class _PlayerPanelState extends State<PlayerPanel> {
               child: const ColoredBox(color: _fog),
             ),
           ),
+          // Over the fog, so players who are out can read theirs too.
+          if (widget.turnTimes case final times? when _showingLife)
+            IgnorePointer(child: _turnTimes(times)),
           // Whose turn it is.
           if (widget.isTurn)
             IgnorePointer(
@@ -262,6 +303,67 @@ class _PlayerPanelState extends State<PlayerPanel> {
             ),
         ],
       ),
+    );
+  }
+
+  bool get _showingLife =>
+      !(_damageMode && widget.commanderDamage) && _shownCounter == null;
+
+  static double _turnTimesHeight(double height) =>
+      (height * 0.2).clamp(36.0, 56.0);
+
+  /// This player's turns, total and average, just above the button bar.
+  Widget _turnTimes(TurnTimes times) {
+    Widget figure(String label, String value) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(color: Colors.white70, fontSize: 12),
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 20,
+              fontWeight: FontWeight.w600,
+              height: 1.1,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final height = constraints.maxHeight;
+        return Stack(
+          children: [
+            Positioned(
+              left: 8,
+              right: 8,
+              bottom: PlayerPanel.barHeight(height),
+              height: _turnTimesHeight(height),
+              child: FittedBox(
+                key: const ValueKey('panel-turn-times'),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    figure('Turns', '${times.turns}'),
+                    figure('Total', TurnClock.format(times.total)),
+                    figure(
+                      'Average',
+                      times.turns == 0 ? '–' : TurnClock.format(times.average),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -326,6 +428,8 @@ class _PlayerPanelState extends State<PlayerPanel> {
                   ),
                 ),
               ),
+              if (widget.turnTimes != null)
+                SizedBox(height: _turnTimesHeight(size.height)),
               SizedBox(height: barHeight),
             ],
           ),
@@ -410,23 +514,46 @@ class _PlayerPanelState extends State<PlayerPanel> {
     );
   }
 
+  /// Up to three opponents fit side by side. With more, the areas would be too
+  /// narrow to hit, so the players to either side go in a row of their own,
+  /// nearer, below the ones across the table.
+  List<List<Opponent>> get _damageRows {
+    final all = widget.opponents;
+    if (all.length <= 3) return [all];
+    return [
+      all.sublist(1, all.length - 1),
+      [all.first, all.last],
+    ];
+  }
+
   Widget _damageView(Size size, double barHeight) {
     return Column(
       children: [
         Expanded(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
-            child: Row(
+            child: Column(
+              spacing: 6,
               children: [
-                for (final opponent in widget.opponents)
+                for (final row in _damageRows)
                   Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 3),
-                      child: _DamageArea(
-                        key: ValueKey(('damage-from', opponent.player)),
-                        opponent: opponent,
-                        onChange: (d) => _changeDamage(opponent.player, d),
-                      ),
+                    child: Row(
+                      children: [
+                        for (final opponent in row)
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 3,
+                              ),
+                              child: _DamageArea(
+                                key: ValueKey(('damage-from', opponent.player)),
+                                opponent: opponent,
+                                onChange: (d) =>
+                                    _changeDamage(opponent.player, d),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
               ],
@@ -451,7 +578,9 @@ class _PlayerPanelState extends State<PlayerPanel> {
           ConstrainedBox(
             // Room for the life total beside them; on a narrow panel the
             // buttons shrink rather than overflow.
-            constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.7),
+            constraints: BoxConstraints(
+              maxWidth: constraints.maxWidth * PlayerPanel._barButtonsWidth,
+            ),
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Row(
@@ -658,13 +787,14 @@ class _DamageArea extends StatelessWidget {
         side: const BorderSide(color: Color(0x40000000)),
       ),
       clipBehavior: Clip.antiAlias,
-      child: PlusMinusArea(
-        markSize: 20,
-        // Adding damage takes life away, so it sounds like losing life.
-        reverseSound: true,
-        onChange: onChange,
-        child: LayoutBuilder(
-          builder: (context, constraints) => Center(
+      child: LayoutBuilder(
+        builder: (context, constraints) => PlusMinusArea(
+          // Smaller in a narrow area, or "− 5" reads as minus five.
+          markSize: constraints.maxWidth < 100 ? 14 : 20,
+          // Adding damage takes life away, so it sounds like losing life.
+          reverseSound: true,
+          onChange: onChange,
+          child: Center(
             child: SizedBox(
               width: constraints.maxWidth * 0.5,
               height: constraints.maxHeight * (lethal ? 0.7 : 0.5),

@@ -62,8 +62,9 @@ List<int> othersLeftToRight(TableLayout layout, int seat, Size screen) {
 /// they're the same seat; where that's a corner, on the edge with a seat the
 /// turn passes over ([past]) if there is one, so it doesn't look like the
 /// turn goes to whoever sits along the other. [shared] says whether they
-/// share an edge.
-({Offset point, Axis axis, bool shared}) seamBetween(
+/// share an edge. The edge runs from [start] to [end] along [axis]: the part
+/// they share, or else the whole of [from]'s.
+({Offset point, Axis axis, bool shared, double start, double end}) seamBetween(
   TableLayout layout,
   int from,
   int to, {
@@ -82,6 +83,8 @@ List<int> othersLeftToRight(TableLayout layout, int seat, Size screen) {
           point: Offset(besideRight ? a.right : a.left, (top + bottom) / 2),
           axis: Axis.vertical,
           shared: true,
+          start: top,
+          end: bottom,
         );
       }
     }
@@ -94,6 +97,8 @@ List<int> othersLeftToRight(TableLayout layout, int seat, Size screen) {
           point: Offset((left + right) / 2, above ? a.bottom : a.top),
           axis: Axis.horizontal,
           shared: true,
+          start: left,
+          end: right,
         );
       }
     }
@@ -117,12 +122,19 @@ List<int> othersLeftToRight(TableLayout layout, int seat, Size screen) {
       if (same(toEdge[e], closest)) e,
   ];
   final nearest = tied.firstWhere(bordersPast, orElse: () => tied.first);
-  return switch (nearest) {
-    0 => (point: Offset(a.left, y), axis: Axis.vertical, shared: false),
-    1 => (point: Offset(a.right, y), axis: Axis.vertical, shared: false),
-    2 => (point: Offset(x, a.top), axis: Axis.horizontal, shared: false),
-    _ => (point: Offset(x, a.bottom), axis: Axis.horizontal, shared: false),
-  };
+  final vertical = nearest < 2;
+  return (
+    point: switch (nearest) {
+      0 => Offset(a.left, y),
+      1 => Offset(a.right, y),
+      2 => Offset(x, a.top),
+      _ => Offset(x, a.bottom),
+    },
+    axis: vertical ? Axis.vertical : Axis.horizontal,
+    shared: false,
+    start: vertical ? a.top : a.left,
+    end: vertical ? a.bottom : a.right,
+  );
 }
 
 const minPlayers = 2;

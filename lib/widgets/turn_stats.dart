@@ -34,11 +34,8 @@ class TurnStats extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Text(text, style: style, textAlign: TextAlign.right),
         );
-        Duration average(int p) => game.turnCount(p) == 0
-            ? Duration.zero
-            : game.turnTotal(p) ~/ game.turnCount(p);
         final longestAverage = players
-            .map(average)
+            .map(game.turnAverage)
             .reduce((a, b) => a > b ? a : b);
         return Table(
           key: const ValueKey('turn-stats'),
@@ -78,7 +75,9 @@ class TurnStats extends StatelessWidget {
                   right('${game.turnCount(p)}', cell),
                   right(TurnClock.format(game.turnTotal(p)), cell),
                   right(
-                    game.turnCount(p) == 0 ? '–' : TurnClock.format(average(p)),
+                    game.turnCount(p) == 0
+                        ? '–'
+                        : TurnClock.format(game.turnAverage(p)),
                     cell,
                   ),
                   // Each average as a bar, against the longest, so the
@@ -89,7 +88,7 @@ class TurnStats extends StatelessWidget {
                       alignment: Alignment.centerLeft,
                       widthFactor: longestAverage == Duration.zero
                           ? 0
-                          : average(p).inMilliseconds /
+                          : game.turnAverage(p).inMilliseconds /
                                 longestAverage.inMilliseconds,
                       child: Container(
                         height: 10,

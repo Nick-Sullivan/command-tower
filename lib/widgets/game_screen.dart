@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../game/game.dart';
@@ -9,6 +10,7 @@ import '../sound/sounds.dart';
 import 'dice_roller.dart';
 import 'game_menu.dart';
 import 'player_panel.dart';
+import 'plus_minus_area.dart';
 import 'starting_player_spin.dart';
 import 'turn_button.dart';
 
@@ -23,13 +25,38 @@ class GameScreen extends StatelessWidget {
   static const _gap = 6.0;
   static const _menuButtonSize = 48.0;
   static const _menuGap = 8.0;
-  static const _turnButtonHeight = 64.0;
+  static const _turnButtonHeight = 36.0;
+
+  /// Room around the turn button that still catches a tap.
+  static const _turnButtonPadding = 6.0;
+
+  /// [rect], on a panel as its player sees it, as it is on the screen: the
+  /// panel fills [panel], turned clockwise by [quarterTurns].
+  static Rect _onScreen(Rect rect, Rect panel, int quarterTurns) {
+    var size = quarterTurns.isOdd ? panel.size.flipped : panel.size;
+    for (var t = 0; t < quarterTurns; t++) {
+      rect = Rect.fromLTRB(
+        size.height - rect.bottom,
+        rect.left,
+        size.height - rect.top,
+        rect.right,
+      );
+      size = size.flipped;
+    }
+    return rect.shift(panel.topLeft);
+  }
 
   /// The turn's time and the button that ends it, on the seam between the
   /// player whose turn it is and the next, facing the one whose turn it is,
   /// with a wave flowing across it toward the next. Before the first turn it
   /// says "Push to start" instead.
-  Widget _turnButton(BuildContext context, Size size, Rect menu, int player) {
+  Widget _turnButton(
+    BuildContext context,
+    Size size,
+    Rect menu,
+    List<Rect> panels,
+    int player,
+  ) {
     final next = game.nextTurnPlayer ?? player;
     final count = game.playerCount;
     final seam = seamBetween(
@@ -58,11 +85,36 @@ class GameScreen extends StatelessWidget {
     for (var t = 0; t < quarterTurns; t++) {
       flow = Offset(flow.dy, -flow.dx);
     }
+    final horizontal = seam.axis == Axis.horizontal;
+    final length = horizontal ? size.width : size.height;
+    final buttons =
+        (settings.commanderDamage ? 1 : 0) + settings.counters.length;
+    final marks = <Rect>[];
+    final bars = <Rect>[];
+    for (final (i, panel) in panels.indexed) {
+      final turns = game.layout.seats[i].quarterTurns;
+      final upright = turns.isOdd ? panel.size.flipped : panel.size;
+      marks.addAll([
+        for (final mark in PlusMinusArea.markRects(upright))
+          _onScreen(mark, panel, turns),
+      ]);
+      bars.add(
+        _onScreen(PlayerPanel.barButtonsRect(upright, buttons), panel, turns),
+      );
+    }
     return CustomSingleChildLayout(
       key: ValueKey(('turn-button', player, next)),
       delegate: _SeamLayout(
         anchor: Offset(seam.point.dx * size.width, seam.point.dy * size.height),
         axis: seam.axis,
+        start: seam.start * length,
+        end: seam.end * length,
+        padding: _turnButtonPadding,
+        marks: marks,
+        bars: bars,
+        // The bar is on the screen's left for a player facing right, and at
+        // its top for one facing down.
+        barAtStart: horizontal ? quarterTurns == 1 : quarterTurns == 2,
         avoid: menu,
         home: game.layout.seats[player].rect.center.scale(
           size.width,
@@ -88,7 +140,7 @@ class GameScreen extends StatelessWidget {
               }
             },
             child: Padding(
-              padding: const EdgeInsets.all(6),
+              padding: const EdgeInsets.all(_turnButtonPadding),
               child: TurnPill(
                 height: _turnButtonHeight,
                 color: playerColors[player],
@@ -138,7 +190,10 @@ class GameScreen extends StatelessWidget {
                     ).deflate(_gap / 2),
                 ];
                 final startingPlayer = game.startingPlayer;
-                final turnPlayer = turns ? game.turnPlayer : null;
+                // Once the game's over there are no turns left to take: each
+                // panel shows its player's times instead.
+                final over = turns && game.turnsOver;
+                final turnPlayer = turns && !over ? game.turnPlayer : null;
                 final menu = Rect.fromCenter(
                   center: size.center(Offset.zero),
                   width: settings.dice
@@ -187,6 +242,13 @@ class GameScreen extends StatelessWidget {
                                   game.turnWaiting &&
                                   turnPlayer == null,
                               onStartTurn: () => game.beginTurn(i),
+                              turnTimes: over
+                                  ? TurnTimes(
+                                      turns: game.turnCount(i),
+                                      total: game.turnTotal(i),
+                                      average: game.turnAverage(i),
+                                    )
+                                  : null,
                               counters: [
                                 for (final c in counters)
                                   CounterValue(c, game.counter(c, i)),
@@ -208,7 +270,13 @@ class GameScreen extends StatelessWidget {
                         Positioned.fill(
                           child: AnimatedSwitcher(
                             duration: const Duration(milliseconds: 300),
-                            child: _turnButton(context, size, menu, turnPlayer),
+                            child: _turnButton(
+                              context,
+                              size,
+                              menu,
+                              rects,
+                              turnPlayer,
+                            ),
                           ),
                         ),
                       // Where the panels meet: the ⚙, and the dice beside it
@@ -260,11 +328,18 @@ class GameScreen extends StatelessWidget {
 
 /// Centres the turn button on [anchor], a point on a seam running along
 /// [axis]. If that would put it over the ⚙ ([avoid]), it slides along the
-/// seam until it's clear, shrinking to fit the room there if it must.
+/// seam until it's clear, shrinking to fit the room there if it must. And if
+/// that would cover a − or + ([marks]), it goes just past them instead.
 class _SeamLayout extends SingleChildLayoutDelegate {
   _SeamLayout({
     required this.anchor,
     required this.axis,
+    required this.start,
+    required this.end,
+    required this.padding,
+    required this.marks,
+    required this.bars,
+    required this.barAtStart,
     required this.avoid,
     required this.home,
   });
@@ -273,12 +348,30 @@ class _SeamLayout extends SingleChildLayoutDelegate {
   final Axis axis;
   final Rect avoid;
 
+  /// Where the seam starts and ends, along [axis].
+  final double start;
+  final double end;
+
+  /// The invisible edge around the button, which may overlap things.
+  final double padding;
+
+  /// Every panel's − and + marks, and its bar's buttons.
+  final List<Rect> marks;
+  final List<Rect> bars;
+
+  /// Which end of the seam is by the player's bar: the way to go past the
+  /// marks when both ways are as clear.
+  final bool barAtStart;
+
   /// The middle of the panel whose turn it is: sliding off the ⚙, the button
   /// goes its way, so it stays on that player's edge. (Next to someone
   /// knocked out, the two players' panels may only meet at the ⚙.)
   final Offset home;
 
   static const _margin = 8.0;
+
+  /// Between a − or + and the button.
+  static const _markGap = 8.0;
 
   Rect get _keepClear => avoid.inflate(_margin);
 
@@ -304,6 +397,72 @@ class _SeamLayout extends SingleChildLayoutDelegate {
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
+    final middle = _middle(size, childSize) & childSize;
+    if (_covered(middle, marks) == 0) return middle.topLeft;
+    final near = _pastMarks(size, childSize, middle, toStart: barAtStart);
+    final far = _pastMarks(size, childSize, middle, toStart: !barAtStart);
+    final byMarks = _covered(far, marks) - _covered(near, marks);
+    final byBars = _covered(far, bars) - _covered(near, bars);
+    final farIsClearer = byMarks < 0 || (byMarks == 0 && byBars < 0);
+    return (farIsClearer ? far : near).topLeft;
+  }
+
+  /// How much of [things] the button at [rect] would hide.
+  double _covered(Rect rect, List<Rect> things) {
+    final visible = rect.deflate(padding);
+    var area = 0.0;
+    for (final thing in things) {
+      if (!visible.overlaps(thing)) continue;
+      final hidden = visible.intersect(thing);
+      area += hidden.width * hidden.height;
+    }
+    return area;
+  }
+
+  /// The button moved from [middle] just past the marks it covers there,
+  /// toward one end of the seam, or just past the ⚙ if that's in the way.
+  /// Beside the marks rather than at the very end, to stay in from the edge
+  /// of the screen.
+  Rect _pastMarks(
+    Size size,
+    Size childSize,
+    Rect middle, {
+    required bool toStart,
+  }) {
+    final horizontal = axis == Axis.horizontal;
+    final half = (horizontal ? childSize.width : childSize.height) / 2;
+    final reach = half - padding + _markGap;
+    final visible = middle.deflate(padding);
+    final along = [
+      for (final mark in marks)
+        if (visible.overlaps(mark))
+          toStart
+              ? (horizontal ? mark.left : mark.top) - reach
+              : (horizontal ? mark.right : mark.bottom) + reach,
+    ].reduce(toStart ? min : max);
+    Rect at(double along) => Rect.fromCenter(
+      center: horizontal ? Offset(along, anchor.dy) : Offset(anchor.dx, along),
+      width: childSize.width,
+      height: childSize.height,
+    );
+    var rect = at(toStart ? max(along, start + half) : min(along, end - half));
+    if (rect.overlaps(_keepClear)) {
+      final (low, high) = horizontal
+          ? (_keepClear.left, _keepClear.right)
+          : (_keepClear.top, _keepClear.bottom);
+      rect = at(toStart ? high + half : low - half);
+    }
+    return _onto(size, rect.topLeft, childSize) & childSize;
+  }
+
+  /// [position], moved if it must be to keep the button on the screen.
+  Offset _onto(Size size, Offset position, Size childSize) => Offset(
+    position.dx.clamp(0, max(0, size.width - childSize.width)),
+    position.dy.clamp(0, max(0, size.height - childSize.height)),
+  );
+
+  /// Centred on [anchor], or slid along the seam just clear of the ⚙.
+  Offset _middle(Size size, Size childSize) {
     var rect = Rect.fromCenter(
       center: anchor,
       width: childSize.width,
@@ -333,16 +492,18 @@ class _SeamLayout extends SingleChildLayoutDelegate {
                   : _keepClear.top - rect.bottom,
             );
     }
-    return Offset(
-      rect.left.clamp(0, max(0, size.width - childSize.width)),
-      rect.top.clamp(0, max(0, size.height - childSize.height)),
-    );
+    return _onto(size, rect.topLeft, childSize);
   }
 
   @override
   bool shouldRelayout(_SeamLayout oldDelegate) =>
       oldDelegate.anchor != anchor ||
       oldDelegate.axis != axis ||
+      oldDelegate.start != start ||
+      oldDelegate.end != end ||
+      oldDelegate.barAtStart != barAtStart ||
+      !listEquals(oldDelegate.marks, marks) ||
+      !listEquals(oldDelegate.bars, bars) ||
       oldDelegate.avoid != avoid ||
       oldDelegate.home != home;
 }

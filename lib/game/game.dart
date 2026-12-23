@@ -126,7 +126,7 @@ class Game extends ChangeNotifier {
 
   /// Whether at most one player is still in, so there are no turns left to
   /// time.
-  bool get _oneLeft =>
+  bool get oneLeft =>
       Iterable.generate(_playerCount).where((p) => !isKnockedOut(p)).length <=
       1;
 
@@ -148,13 +148,13 @@ class Game extends ChangeNotifier {
   /// left.
   void resumeTurn() {
     _menuOpen = false;
-    if (!_oneLeft && _thawTurn()) notifyListeners();
+    if (!oneLeft && _thawTurn()) notifyListeners();
   }
 
   /// Pauses the turn's time once only one player is left, and carries on if
   /// someone comes back (the menu permitting). Returns whether it changed.
   bool _checkOneLeft() {
-    if (_oneLeft) return _freezeTurn();
+    if (oneLeft) return _freezeTurn();
     return !_menuOpen && _thawTurn();
   }
 
@@ -221,6 +221,16 @@ class Game extends ChangeNotifier {
   Duration turnTotal(int player) =>
       _turnTotals[player] +
       (_turnPlayer == player ? turnElapsed : Duration.zero);
+
+  /// [player]'s average time per turn; zero if they haven't had one.
+  Duration turnAverage(int player) => turnCount(player) == 0
+      ? Duration.zero
+      : turnTotal(player) ~/ turnCount(player);
+
+  /// Whether the game has ended with turns timed: at most one player left,
+  /// after at least one turn began.
+  bool get turnsOver =>
+      oneLeft && Iterable.generate(_playerCount).any((p) => turnCount(p) > 0);
 
   /// Who was picked to go first this game, kept after the highlight clears so
   /// turns can start with them.
@@ -369,7 +379,7 @@ class Game extends ChangeNotifier {
           game._turnPaused = DateTime.fromMillisecondsSinceEpoch(turnPaused);
         }
         // Saved by a version that kept timing with one player left.
-        if (game._oneLeft) game._freezeTurn();
+        if (game.oneLeft) game._freezeTurn();
       }
     }
 
