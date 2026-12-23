@@ -1062,6 +1062,21 @@ void main() {
         );
       });
 
+      testWidgets('a long name leaves its buttons within reach', (
+        tester,
+      ) async {
+        const file = 'A really long name for a sound, on and on.wav';
+        await openPlusMenu(tester, importing: file);
+        await tapImport(tester);
+        await tester.tap(plusMenu);
+        await tester.pumpAndSettle();
+        final field = tester.getRect(plusMenu);
+        for (final button in ['save-sound', 'delete-sound']) {
+          final rect = tester.getRect(find.byKey(ValueKey((button, file))));
+          expect(rect.right, lessThanOrEqualTo(field.right), reason: button);
+        }
+      });
+
       testWidgets('backing out of the picker changes nothing', (tester) async {
         final settings = await openPlusMenu(tester);
         final before = settings.sounds(SoundRole.plus);

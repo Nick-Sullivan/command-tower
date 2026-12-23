@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../sound/sounds.dart';
@@ -296,7 +298,18 @@ class _SoundsFieldState extends State<_SoundsField> {
                       ),
                     ],
                   ),
-            child: Text(sound.label),
+            // The menu doesn't limit how wide a name is, and a long one would
+            // push the buttons after it out of reach.
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: max(0, width - (sound.file == null ? 60 : 168)),
+              ),
+              child: Text(
+                sound.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           ),
         MenuItemButton(
           style: entry,
