@@ -47,14 +47,6 @@ class DeviceSoundFiles implements SoundFiles {
   }
 
   @override
-  Future<void> export(String file) async {
-    await FilePicker.saveFile(
-      fileName: file,
-      bytes: await File(path(file)).readAsBytes(),
-    );
-  }
-
-  @override
   String newRecording() =>
       '$_recordingPrefix${DateTime.now().microsecondsSinceEpoch}.wav';
 

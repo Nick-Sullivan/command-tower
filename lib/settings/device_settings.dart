@@ -277,32 +277,19 @@ class _SoundsFieldState extends State<_SoundsField> {
                 )?.player.play(sound, volume: widget.volume);
               }
             },
-            // Imported and recorded sounds can be saved outside the app, or
-            // deleted, right there.
+            // Imported and recorded sounds can be deleted, right there.
             trailingIcon: sound.file == null
                 ? null
-                : Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        key: ValueKey(('save-sound', sound.file!)),
-                        icon: const Icon(Icons.save_alt),
-                        onPressed: () => SoundScope.maybeOf(
-                          context,
-                        )?.files.export(sound.file!),
-                      ),
-                      IconButton(
-                        key: ValueKey(('delete-sound', sound.file!)),
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () => _deleteSound(sound),
-                      ),
-                    ],
+                : IconButton(
+                    key: ValueKey(('delete-sound', sound.file!)),
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () => _deleteSound(sound),
                   ),
             // The menu doesn't limit how wide a name is, and a long one would
-            // push the buttons after it out of reach.
+            // push the button after it out of reach.
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: max(0, width - (sound.file == null ? 60 : 168)),
+                maxWidth: max(0, width - (sound.file == null ? 60 : 120)),
               ),
               child: Text(
                 sound.label,

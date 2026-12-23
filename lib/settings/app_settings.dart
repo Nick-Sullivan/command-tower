@@ -134,11 +134,35 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The voices, all of them.
   static const _defaultSounds = {
-    SoundRole.minus: Sound.hurt,
-    SoundRole.plus: Sound.doubleCoin,
-    SoundRole.knockedOut: Sound.fall,
+    SoundRole.minus: [
+      SoundChoice(Sound.fuck),
+      SoundChoice(Sound.shit),
+      SoundChoice(Sound.ass),
+      SoundChoice(Sound.ugh),
+      SoundChoice(Sound.ow),
+      SoundChoice(Sound.why),
+      SoundChoice(Sound.oof),
+      SoundChoice(Sound.dammit),
+      SoundChoice(Sound.fuckYou),
+      SoundChoice(Sound.ouch),
+      SoundChoice(Sound.ergh),
+    ],
+    SoundRole.plus: [
+      SoundChoice(Sound.ahh),
+      SoundChoice(Sound.yum),
+      SoundChoice(Sound.yay),
+      SoundChoice(Sound.woo),
+      SoundChoice(Sound.nice),
+      SoundChoice(Sound.scrumptious),
+      SoundChoice(Sound.hehehe),
+    ],
+    SoundRole.knockedOut: [SoundChoice(Sound.scoobyDoo)],
   };
+
+  /// Scooby Doo was recorded much louder than the other voices.
+  static const _defaultVolumes = {SoundRole.knockedOut: 0.32};
 
   /// Where each role's sounds are saved. [_oldSoundKey] held the single sound
   /// a role could have before several could be chosen.
@@ -194,7 +218,7 @@ class AppSettings extends ChangeNotifier {
       // Never chosen: the default. Chosen as nothing: silence.
       return _prefs.containsKey(_soundsKey(role))
           ? const []
-          : [_defaultSounds[role]!.choice];
+          : _defaultSounds[role]!;
     }
     // Silence used to be a sound of its own.
     if (ids.every((id) => id == Sound.none.name)) return const [];
@@ -202,7 +226,7 @@ class AppSettings extends ChangeNotifier {
       for (final s in soundChoices(role))
         if (ids.contains(s.id)) s,
     ];
-    return chosen.isEmpty ? [_defaultSounds[role]!.choice] : chosen;
+    return chosen.isEmpty ? _defaultSounds[role]! : chosen;
   }
 
   /// Adds [sound] to [role]'s sounds, or with [on] false takes it away.
@@ -218,7 +242,8 @@ class AppSettings extends ChangeNotifier {
   static String _volumeKey(SoundRole role) => 'volume.${role.name}';
 
   /// How loud [role]'s sounds play, from 0 (silent) to 1 (full).
-  double soundVolume(SoundRole role) => _prefs.getDouble(_volumeKey(role)) ?? 1;
+  double soundVolume(SoundRole role) =>
+      _prefs.getDouble(_volumeKey(role)) ?? _defaultVolumes[role] ?? 1;
 
   void setSoundVolume(SoundRole role, double volume) {
     final clamped = volume.clamp(0.0, 1.0);

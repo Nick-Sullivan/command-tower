@@ -48,11 +48,6 @@ class _FakeSoundFiles implements SoundFiles {
     return next;
   }
 
-  final exported = <String>[];
-
-  @override
-  Future<void> export(String file) async => exported.add(file);
-
   var _recordings = 0;
   final discarded = <String>[];
 
@@ -96,7 +91,12 @@ Future<AppSettings> _pumpApp(WidgetTester tester) async {
   addTearDown(tester.view.reset);
   final game = _game = Game();
   addTearDown(game.dispose);
-  SharedPreferences.setMockInitialValues({});
+  // One sound each, so what a tap plays is known.
+  SharedPreferences.setMockInitialValues({
+    'sounds.minus': ['hurt'],
+    'sounds.plus': ['doubleCoin'],
+    'sounds.knockedOut': ['fall'],
+  });
   final settings = await AppSettings.open();
   addTearDown(settings.dispose);
   _sounds = _FakeSounds();
@@ -849,11 +849,17 @@ void main() {
       expect(entry('Phaser up'), findsOneWidget);
       expect(entry('Hurt'), findsNothing);
 
+      // The list scrolls: bring an entry into view before tapping it.
+      Future<void> tick(String label) async {
+        await tester.ensureVisible(entry(label));
+        await tester.pumpAndSettle();
+        await tester.tap(entry(label));
+        await tester.pumpAndSettle();
+      }
+
       // Ticking keeps the list open, to tick another.
-      await tester.tap(entry('Phaser up'));
-      await tester.pumpAndSettle();
-      await tester.tap(entry('Pickup'));
-      await tester.pumpAndSettle();
+      await tick('Phaser up');
+      await tick('Pickup');
       expect(settings.sounds(SoundRole.plus), [
         Sound.doubleCoin.choice,
         Sound.pickup.choice,
@@ -862,16 +868,14 @@ void main() {
       expect(_sounds.played, [Sound.phaserUp.choice, Sound.pickup.choice]);
 
       // Unticking is silent; the field lists what's ticked.
-      await tester.tap(entry('Double coin'));
-      await tester.pumpAndSettle();
+      await tick('Double coin');
       expect(_sounds.played, hasLength(2));
       expect(
         find.descendant(of: plusRow, matching: find.text('Pickup, Phaser up')),
         findsOneWidget,
       );
-      await tester.tap(entry('Pickup'));
-      await tester.tap(entry('Phaser up'));
-      await tester.pumpAndSettle();
+      await tick('Pickup');
+      await tick('Phaser up');
       expect(settings.sounds(SoundRole.plus), isEmpty);
       expect(
         find.descendant(of: plusRow, matching: find.text('None')),
@@ -1039,30 +1043,7 @@ void main() {
         expect(_soundFiles.discarded, ['Ouch.m4a']);
       });
 
-      testWidgets('an imported sound can be saved outside the app', (
-        tester,
-      ) async {
-        final settings = await openPlusMenu(tester, importing: 'Ouch.m4a');
-        await tapImport(tester);
-        await tester.tap(plusMenu);
-        await tester.pumpAndSettle();
-        // Only imported sounds: the built-in ones aren't the player's.
-        expect(find.byIcon(Icons.save_alt), findsOneWidget);
-        final save = find.byKey(const ValueKey(('save-sound', 'Ouch.m4a')));
-        await tester.ensureVisible(save);
-        await tester.pumpAndSettle();
-        await tester.tap(save);
-        await tester.pumpAndSettle();
-        expect(_soundFiles.exported, ['Ouch.m4a']);
-        // It's a copy: the sound is still there, and still ticked.
-        expect(settings.importedSounds, ['Ouch.m4a']);
-        expect(
-          settings.sounds(SoundRole.plus),
-          contains(const SoundChoice.file('Ouch.m4a')),
-        );
-      });
-
-      testWidgets('a long name leaves its buttons within reach', (
+      testWidgets('a long name leaves its delete button within reach', (
         tester,
       ) async {
         const file = 'A really long name for a sound, on and on.wav';
@@ -1071,10 +1052,10 @@ void main() {
         await tester.tap(plusMenu);
         await tester.pumpAndSettle();
         final field = tester.getRect(plusMenu);
-        for (final button in ['save-sound', 'delete-sound']) {
-          final rect = tester.getRect(find.byKey(ValueKey((button, file))));
-          expect(rect.right, lessThanOrEqualTo(field.right), reason: button);
-        }
+        final delete = tester.getRect(
+          find.byKey(const ValueKey(('delete-sound', file))),
+        );
+        expect(delete.right, lessThanOrEqualTo(field.right));
       });
 
       testWidgets('backing out of the picker changes nothing', (tester) async {

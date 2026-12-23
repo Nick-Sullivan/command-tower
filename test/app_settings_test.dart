@@ -28,14 +28,52 @@ void main() {
     expect(labels, [...labels]..sort());
   });
 
-  test('sound is off by default; choices are remembered', () async {
+  /// One sound chosen for each role.
+  const oneEach = {
+    'sounds.minus': ['hurt'],
+    'sounds.plus': ['doubleCoin'],
+    'sounds.knockedOut': ['fall'],
+  };
+
+  test('sound is off by default, with every voice ticked', () async {
     SharedPreferences.setMockInitialValues({});
     final settings = await AppSettings.open();
     expect(settings.soundOn, isFalse);
-    expect(settings.sounds(SoundRole.minus), [Sound.hurt.choice]);
-    expect(settings.sounds(SoundRole.plus), [Sound.doubleCoin.choice]);
-    expect(settings.sounds(SoundRole.knockedOut), [Sound.fall.choice]);
+    String labels(SoundRole role) =>
+        [for (final s in settings.sounds(role)) s.label].join(', ');
+    expect(
+      labels(SoundRole.minus),
+      'Fuck, Shit, Ass, Ugh, Ow, Why, Oof, Dammit, Fuck you, Ouch, Ergh',
+    );
+    expect(
+      labels(SoundRole.plus),
+      'Ahh, Yum, Yay, Woo, Nice, Scrumptious, Hehehe',
+    );
+    expect(labels(SoundRole.knockedOut), 'Scooby Doo');
+    expect(settings.soundVolume(SoundRole.minus), 1);
+    expect(settings.soundVolume(SoundRole.plus), 1);
+    expect(settings.soundVolume(SoundRole.knockedOut), 0.32);
+    for (final role in SoundRole.values) {
+      // In the order they're offered, ahead of the effects.
+      final defaults = settings.sounds(role);
+      expect(settings.soundChoices(role).take(defaults.length), defaults);
+    }
 
+    // Unticking one of the defaults leaves the rest, and is remembered.
+    settings.setSound(SoundRole.plus, Sound.yum.choice, on: false);
+    settings.setSoundVolume(SoundRole.knockedOut, 1);
+    final relaunched = await AppSettings.open();
+    expect(relaunched.sounds(SoundRole.plus), hasLength(6));
+    expect(
+      relaunched.sounds(SoundRole.plus),
+      isNot(contains(Sound.yum.choice)),
+    );
+    expect(relaunched.soundVolume(SoundRole.knockedOut), 1);
+  });
+
+  test('sound choices are remembered', () async {
+    SharedPreferences.setMockInitialValues(oneEach);
+    final settings = await AppSettings.open();
     settings.setSoundOn(true);
     // Several at once, kept in the order they're offered; none is silence.
     settings.setSound(SoundRole.plus, Sound.phaserUp.choice);
@@ -53,7 +91,7 @@ void main() {
   });
 
   test('plays one of the sounds at random, never twice running', () async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues(oneEach);
     final settings = await AppSettings.open();
     settings.setSound(SoundRole.plus, Sound.pickup.choice);
     settings.setSound(SoundRole.plus, Sound.rising.choice);
@@ -72,7 +110,7 @@ void main() {
   });
 
   test('imported sounds are offered for every role and remembered', () async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues(oneEach);
     final settings = await AppSettings.open();
     settings.addImportedSound('life points.mp3');
     const imported = SoundChoice.file('life points.mp3');
@@ -86,7 +124,7 @@ void main() {
   });
 
   test('a deleted sound leaves every role that had it', () async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues(oneEach);
     final settings = await AppSettings.open();
     const ouch = SoundChoice.file('Ouch.m4a');
     settings
@@ -110,7 +148,7 @@ void main() {
     final settings = await AppSettings.open();
     expect(settings.sounds(SoundRole.minus), [Sound.punch.choice]);
     expect(settings.sounds(SoundRole.plus), isEmpty);
-    expect(settings.sounds(SoundRole.knockedOut), [Sound.fall.choice]);
+    expect(settings.sounds(SoundRole.knockedOut), [Sound.scoobyDoo.choice]);
   });
 
   test('a chosen sound file that is no longer imported falls back', () async {
@@ -118,7 +156,7 @@ void main() {
       'sounds.minus': ['file:gone.mp3'],
     });
     final settings = await AppSettings.open();
-    expect(settings.sounds(SoundRole.minus), [Sound.hurt.choice]);
+    expect(settings.sounds(SoundRole.minus), hasLength(11));
   });
 
   test('a saved sound that is no longer offered falls back to default', () {
@@ -128,8 +166,8 @@ void main() {
       'sound.plus': 'youLose',
     });
     return AppSettings.open().then((settings) {
-      expect(settings.sounds(SoundRole.minus), [Sound.hurt.choice]);
-      expect(settings.sounds(SoundRole.plus), [Sound.doubleCoin.choice]);
+      expect(settings.sounds(SoundRole.minus), hasLength(11));
+      expect(settings.sounds(SoundRole.plus), hasLength(7));
     });
   });
 

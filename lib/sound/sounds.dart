@@ -18,10 +18,30 @@ enum SoundRole {
   knockedOut,
 }
 
-/// The built-in sounds (all CC0; see assets/sounds/LICENSE.txt), each for one
-/// [SoundRole]. [none] is silence and fits any role.
+/// The built-in sounds (see assets/sounds/LICENSE.txt), each for one
+/// [SoundRole]: voices first, then effects. [none] is silence and fits any
+/// role.
 enum Sound {
   none('None', null, null),
+  fuck('Fuck', SoundRole.minus, 'fuck.wav'),
+  shit('Shit', SoundRole.minus, 'shit.wav'),
+  ass('Ass', SoundRole.minus, 'ass.wav'),
+  ugh('Ugh', SoundRole.minus, 'ugh.wav'),
+  ow('Ow', SoundRole.minus, 'ow.wav'),
+  why('Why', SoundRole.minus, 'why.wav'),
+  oof('Oof', SoundRole.minus, 'oof.wav'),
+  dammit('Dammit', SoundRole.minus, 'dammit.wav'),
+  fuckYou('Fuck you', SoundRole.minus, 'fuck_you.wav'),
+  ouch('Ouch', SoundRole.minus, 'ouch.wav'),
+  ergh('Ergh', SoundRole.minus, 'ergh.wav'),
+  ahh('Ahh', SoundRole.plus, 'ahh.wav'),
+  yum('Yum', SoundRole.plus, 'yum.wav'),
+  yay('Yay', SoundRole.plus, 'yay.wav'),
+  woo('Woo', SoundRole.plus, 'woo.wav'),
+  nice('Nice', SoundRole.plus, 'nice.wav'),
+  scrumptious('Scrumptious', SoundRole.plus, 'scrumptious.wav'),
+  hehehe('Hehehe', SoundRole.plus, 'hehehe.wav'),
+  scoobyDoo('Scooby Doo', SoundRole.knockedOut, 'scooby_doo.wav'),
   hit('Hit', SoundRole.minus, 'hit.wav'),
   hit2('Hit 2', SoundRole.minus, 'hit_2.wav'),
   hurt('Hurt', SoundRole.minus, 'hurt.wav'),
@@ -106,10 +126,6 @@ abstract interface class SoundFiles {
   /// Asks for an audio file and copies it in, returning its name, or null if
   /// the player backed out. Throws [SoundTooBig] for files over [maxBytes].
   Future<String?> import();
-
-  /// Saves a copy of [file] wherever the player picks, outside the app, so it
-  /// can outlive it. Does nothing if they back out.
-  Future<void> export(String file);
 
   /// A fresh file name to record into. Each recording gets its own, so a
   /// re-recording never plays back an earlier one the player has cached.
