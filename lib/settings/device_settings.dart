@@ -1,15 +1,21 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../sound/sounds.dart';
 import '../widgets/skull.dart';
 import 'app_settings.dart';
 import 'record_sound_dialog.dart';
 
+/// Where to get the app.
+final playStore = Uri.parse(
+  'https://play.google.com/store/apps/details?id=com.nicksullivan.command_tower',
+);
+
 /// How the phone behaves: sound, vibration and keeping the screen on, then
 /// the sounds for each moment: losing life, gaining life, and a player being
-/// knocked out. Ticking a sound plays it.
+/// knocked out. Ticking a sound plays it. Last, sharing the app.
 class DeviceSettings extends StatelessWidget {
   const DeviceSettings({super.key, required this.settings});
 
@@ -56,6 +62,14 @@ class DeviceSettings extends StatelessWidget {
             row(SoundRole.minus, const Icon(Icons.remove)),
             row(SoundRole.plus, const Icon(Icons.add)),
             row(SoundRole.knockedOut, const _SkullIcon()),
+            const SizedBox(height: 16),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Share app'),
+              trailing: const Icon(Icons.share),
+              onTap: () =>
+                  SharePlus.instance.share(ShareParams(uri: playStore)),
+            ),
           ],
         );
       },

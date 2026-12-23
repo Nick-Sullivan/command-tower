@@ -21,7 +21,9 @@ android {
     // Pinned to satisfy Google Play's Aug 2026 target-API requirement (API 36).
     // Overrides Flutter 3.32.8's default (35) so the level doesn't track Flutter.
     compileSdk = 36
-    ndkVersion = flutter.ndkVersion
+    // Nothing here compiles native code, so any recent NDK does. CI names the one
+    // its machine already has, rather than downloading Flutter's choice.
+    ndkVersion = System.getenv("NDK_VERSION") ?: flutter.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11

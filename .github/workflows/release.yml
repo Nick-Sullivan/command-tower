@@ -1,9 +1,17 @@
 name: Deploy to Google Play
 
 on:
-  # Every push to main ships to the internal testing track.
+  # Every push to main ships to the internal testing track, unless it only
+  # touches files that aren't in the app.
   push:
     branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'screenshots/**'
+      - 'store/**'
+      - '.claude/**'
+      - '.vscode/**'
   # Production is manual: Actions tab -> this workflow -> Run workflow.
   workflow_dispatch:
     inputs:
@@ -21,7 +29,21 @@ env:
   VERSION_CODE_BASE: 1000
 
 jobs:
-  deploy:
+  # Runs beside the build to save time; deploy waits for both.
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      # Caches Flutter and the pub packages.
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter test
+
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -29,24 +51,21 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          # Reuses Gradle's dependency + wrapper downloads between runs —
-          # the dominant cost of a cold appbundle build.
+          # Reuses Gradle's downloads and build cache between runs. A cache is
+          # never updated, only replaced when one of these files changes; the
+          # lockfile is here because plugins are most of what gets compiled.
           cache: gradle
+          cache-dependency-path: |
+            android/**/*.gradle.kts
+            android/gradle.properties
+            android/gradle/wrapper/gradle-wrapper.properties
+            pubspec.lock
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-      # Pub packages, keyed to the lockfile.
-      - uses: actions/cache@v5
-        with:
-          path: ~/.pub-cache
-          key: pub-${{ hashFiles('pubspec.lock') }}
-
-      # Don't ship a build whose tests fail — especially on the manual
-      # production path.
       - run: flutter pub get
-      - run: flutter test
 
       - name: Restore upload keystore
         run: |
@@ -67,6 +86,10 @@ jobs:
           BUILD_NUMBER=$((VERSION_CODE_BASE + GITHUB_RUN_NUMBER))
           BUILD_NAME="$(date -u +%Y.%m.%d).$GITHUB_RUN_NUMBER"
           echo "Building $BUILD_NAME ($BUILD_NUMBER)"
+          # The NDK already on this machine (see android/app/build.gradle.kts).
+          if [ -n "$ANDROID_NDK_HOME" ]; then
+            export NDK_VERSION="$(basename "$ANDROID_NDK_HOME")"
+          fi
           flutter build appbundle --release \
             --build-name="$BUILD_NAME" \
             --build-number="$BUILD_NUMBER"
@@ -76,11 +99,20 @@ jobs:
           name: app-release-bundle
           path: build/app/outputs/bundle/release/app-release.aab
 
+  # Don't ship a build whose tests fail — especially on the manual production
+  # path.
+  deploy:
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: app-release-bundle
       - name: Upload to Google Play
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.nicksullivan.command_tower
-          releaseFiles: build/app/outputs/bundle/release/app-release.aab
+          releaseFiles: app-release.aab
           tracks: ${{ github.event_name == 'workflow_dispatch' && inputs.track || 'internal' }}
           status: completed

@@ -725,6 +725,46 @@ void main() {
     });
   });
 
+  testWidgets('Share app, last in Device, shares the Play listing', (
+    tester,
+  ) async {
+    final shared = <Object?>[];
+    const channel = MethodChannel('dev.fluttercommunity.plus/share');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      shared.add((call.method, (call.arguments as Map)['uri']));
+      return 'shared';
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    // Sound is off, which greys out the sounds but not this.
+    final settings = await _pumpApp(tester);
+    expect(settings.soundOn, isFalse);
+    await tester.tap(find.byIcon(Icons.settings));
+    await tester.pumpAndSettle();
+    await _tapTab(tester, 'Device');
+    await tester.pumpAndSettle();
+    final share = find.widgetWithText(ListTile, 'Share app');
+    await tester.ensureVisible(share);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(share).top,
+      greaterThan(
+        tester
+            .getRect(find.byKey(const ValueKey(('volume', 'knockedOut'))))
+            .bottom,
+      ),
+    );
+    await tester.tap(share);
+    await tester.pumpAndSettle();
+    expect(shared, [
+      (
+        'share',
+        'https://play.google.com/store/apps/details?id=com.nicksullivan.command_tower',
+      ),
+    ]);
+  });
+
   group('sound', () {
     testWidgets('silent until turned on', (tester) async {
       await _pumpApp(tester);
