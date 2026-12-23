@@ -48,6 +48,11 @@ class _FakeSoundFiles implements SoundFiles {
     return next;
   }
 
+  final exported = <String>[];
+
+  @override
+  Future<void> export(String file) async => exported.add(file);
+
   var _recordings = 0;
   final discarded = <String>[];
 
@@ -1032,6 +1037,29 @@ void main() {
         expect(settings.importedSounds, isEmpty);
         expect(settings.sounds(SoundRole.plus), [Sound.doubleCoin.choice]);
         expect(_soundFiles.discarded, ['Ouch.m4a']);
+      });
+
+      testWidgets('an imported sound can be saved outside the app', (
+        tester,
+      ) async {
+        final settings = await openPlusMenu(tester, importing: 'Ouch.m4a');
+        await tapImport(tester);
+        await tester.tap(plusMenu);
+        await tester.pumpAndSettle();
+        // Only imported sounds: the built-in ones aren't the player's.
+        expect(find.byIcon(Icons.save_alt), findsOneWidget);
+        final save = find.byKey(const ValueKey(('save-sound', 'Ouch.m4a')));
+        await tester.ensureVisible(save);
+        await tester.pumpAndSettle();
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        expect(_soundFiles.exported, ['Ouch.m4a']);
+        // It's a copy: the sound is still there, and still ticked.
+        expect(settings.importedSounds, ['Ouch.m4a']);
+        expect(
+          settings.sounds(SoundRole.plus),
+          contains(const SoundChoice.file('Ouch.m4a')),
+        );
       });
 
       testWidgets('backing out of the picker changes nothing', (tester) async {

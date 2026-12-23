@@ -275,13 +275,26 @@ class _SoundsFieldState extends State<_SoundsField> {
                 )?.player.play(sound, volume: widget.volume);
               }
             },
-            // Imported and recorded sounds can be deleted, right there.
+            // Imported and recorded sounds can be saved outside the app, or
+            // deleted, right there.
             trailingIcon: sound.file == null
                 ? null
-                : IconButton(
-                    key: ValueKey(('delete-sound', sound.file!)),
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () => _deleteSound(sound),
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        key: ValueKey(('save-sound', sound.file!)),
+                        icon: const Icon(Icons.save_alt),
+                        onPressed: () => SoundScope.maybeOf(
+                          context,
+                        )?.files.export(sound.file!),
+                      ),
+                      IconButton(
+                        key: ValueKey(('delete-sound', sound.file!)),
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () => _deleteSound(sound),
+                      ),
+                    ],
                   ),
             child: Text(sound.label),
           ),

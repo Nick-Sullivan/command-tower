@@ -107,6 +107,10 @@ abstract interface class SoundFiles {
   /// the player backed out. Throws [SoundTooBig] for files over [maxBytes].
   Future<String?> import();
 
+  /// Saves a copy of [file] wherever the player picks, outside the app, so it
+  /// can outlive it. Does nothing if they back out.
+  Future<void> export(String file);
+
   /// A fresh file name to record into. Each recording gets its own, so a
   /// re-recording never plays back an earlier one the player has cached.
   String newRecording();
